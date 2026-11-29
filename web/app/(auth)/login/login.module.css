@@ -51,14 +51,6 @@
   pointer-events: none;
 }
 
-.lamp {
-  position: absolute;
-  top: clamp(28px, 6vh, 56px);
-  right: clamp(28px, 5vw, 56px);
-  width: 12px;
-  height: 12px;
-  background: var(--saffron);
-}
 
 @keyframes sweep {
   from { transform: rotate(-14deg); opacity: 0; }

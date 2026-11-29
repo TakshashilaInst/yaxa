@@ -65,7 +65,6 @@ function LoginPageContent() {
     <div className={styles.page}>
       <aside className={styles.panel} aria-hidden="true">
         <div className={styles.beam} />
-        <div className={styles.lamp} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className={styles.panelLogo} src="/takshashila-logo-dark-bg.svg" alt="" width={200} height={81} />
         <div className={styles.panelText}>
