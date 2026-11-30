@@ -1,0 +1,79 @@
+# The brief framework for the TP track: Takshashila's framework for governing emerging technologies
+# (Bharath Reddy and Shambhavi Naik, Takshashila Discussion Document 2025-02; session CT23). It adapts
+# Bardach's eightfold path to emerging technologies. One step per week, cohort weeks 3-10.
+key: ct23
+title: A framework for governing emerging technologies
+source: "Bharath Reddy and Shambhavi Naik, A Framework for Governing Emerging Technologies, Takshashila Discussion Document 2025-02"
+kb: TP
+steps:
+  - n: 1
+    title: Understand the technology and its ecosystem
+    key_question: Where is this technology on its lifecycle, and is it strategic, or only labelled so?
+    guidance: |
+      Understand the technology before governing it: its costs, inputs and supply chains; its maturity on the
+      S curve from discovery to commoditisation (strict rules early can stifle it; guardrails matter more as
+      adoption grows); India's competitiveness in it (Porter's diamond: factor conditions, demanding domestic
+      demand, supporting industries, firm strategy and rivalry); and whether it is genuinely strategic (Ding and
+      Dafoe: importance, externality, nationalisation; cumulative, infrastructure or dependency externalities).
+      When everything is called strategic, nothing can be prioritised.
+  - n: 2
+    title: Identify the stakeholders and their concerns
+    key_question: Who gains and who loses from this technology, and how will each respond?
+    guidance: |
+      Model the policy system around the technology. Map four groups: individuals (by income, education,
+      location, caste and so on), markets (suppliers are not one bloc), society (seen through socio-economic
+      lenses), and government (Union, state and local bodies, often with overlapping or conflicting mandates
+      along the value chain). Ask who is owed legal obligations, who is affected, who will object, who can
+      help or block. Then anticipate each group's response: save cost or time, make money, gain status or
+      capability, circumvent rules, lose a job or a market.
+  - n: 3
+    title: Confront the moral dilemmas
+    key_question: Which concerns rest on evidence, and which can policy actually address?
+    guidance: |
+      Name the moral dilemmas the technology raises, from personal beliefs to societal effects such as
+      inequality. Separate facts from assumptions; recognise your own biases. Assess each risk by probability
+      and impact, using how similar technologies played out elsewhere. Decide which concerns policy can
+      mitigate (societal effects often) and which it cannot (questions of faith need public engagement).
+      Prioritise, and trace each priority concern to a market, government or societal failure.
+  - n: 4
+    title: Narrow down the governance objectives
+    key_question: Which concerns justify government action, and what exactly should that action achieve?
+    guidance: |
+      Not every stakeholder concern calls for government action. Turn the concerns into a short list of
+      governance objectives, each tied to a market failure or a stated government goal: discourage negative
+      externalities, encourage positive externalities and public goods, correct information asymmetry, curb
+      market power, protect consumers, build strategic capability. Say which objectives you keep and which you
+      drop, and why.
+  - n: 5
+    title: Identify policy alternatives and select evaluation criteria
+    key_question: For each objective, which instruments could work, and by what criteria will you judge them?
+    guidance: |
+      For each objective, list the policy instruments that could achieve it (disclosure, standards,
+      certification, licensing, liability, taxes and subsidies, public provision, and others), with their
+      unintended or underrated effects. Consider where the issue sits in the policy lifecycle; adapt existing
+      rules before inventing new ones. Then set criteria based on the problem, not tailored to a favourite
+      policy, and as mutually exclusive as possible: effectiveness, efficiency, timeliness, administrative
+      capacity, equity, plus any the objective needs (fairness, transparency).
+  - n: 6
+    title: Project the policy outcomes
+    key_question: How will each alternative perform on each criterion, and who wins and who loses?
+    guidance: |
+      Predict how each alternative performs in a complex adaptive system, over a long enough time horizon.
+      Trace the implementation roadmap: inputs, activities, outputs, outcomes. Estimate performance on each
+      criterion, anticipate stakeholder responses, name winners and losers, and look for unintended
+      consequences.
+  - n: 7
+    title: Confront the trade-offs and decide
+    key_question: Which trade-off are you accepting, between alternatives and between objectives, and why?
+    guidance: |
+      Trade-offs come at two levels. Alternatives beat each other on different criteria: compare their
+      outcomes within the constraints of the policy environment and pick one. Objectives also conflict (for AI:
+      consumer protection, strategic autonomy, a globally competitive industry): maximising one costs another.
+      Decide, and say plainly what you are giving up.
+  - n: 8
+    title: Tell the story
+    key_question: Would a curious reader who knows nothing about this technology follow and accept your recommendation?
+    guidance: |
+      Communicate the recommendation so that a curious, intelligent reader unfamiliar with the technology
+      follows it. Lead with the recommendation and its evidence; the background work (stakeholder maps,
+      alternatives considered, criteria) need not all be shown. Plain Indian English; Takshashila's usage.

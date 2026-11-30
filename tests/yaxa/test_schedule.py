@@ -186,7 +186,7 @@ def test_members_lists_enrolled_users_and_sets_track(monkeypatch):
 
 
 # ------------------------------------------------------------------ task 4
-from datetime import datetime, timedelta  # noqa: E402
+from datetime import date, datetime, timedelta  # noqa: E402
 
 from deeptutor.yaxa import module_page  # noqa: E402
 from deeptutor.yaxa.catalog import SourceInfo  # noqa: E402
@@ -241,7 +241,7 @@ def test_webinar_link_only_in_window(monkeypatch):
 
 def test_no_cohort_returns_empty(monkeypatch):
     cu = _as(monkeypatch, "ravi", enrolments=[store.Enrolment(programme="GCPP", track="APP")])
-    assert schedule.week(cu, store.load_user("ravi")) == {"cohort": None, "sessions": [], "dates": []}
+    assert schedule.week(cu, store.load_user("ravi")) == {"cohort": None, "sessions": [], "dates": [], "brief": None}
 
 
 def test_opened_ticks(monkeypatch):
@@ -260,8 +260,19 @@ def test_week_rows_carry_learn_and_check(monkeypatch):
     row = schedule.week(cu, user, now=datetime(2026, 11, 25, 10, 0, tzinfo=IST))["sessions"][0]
     assert row["learn"] == {"case": False, "status": "not_started", "conversation_id": None}
     assert row["check"]["available"] is False
-    assert row["layer"] == {"available": False, "written": False}
+    assert "layer" not in row
     cases.save_case(cases.Case(module="DFA-SSIR", session="CS12", status="approved", title="t", situation="w " * 100,
                                opening="o?", grasp=["a", "b"]))
     row = schedule.week(cu, user, now=datetime(2026, 11, 25, 10, 0, tzinfo=IST))["sessions"][0]
     assert row["learn"]["case"] is True and row["learn"]["status"] == "not_started"
+
+
+def test_week_carries_this_weeks_brief_step(monkeypatch):
+    from deeptutor.yaxa import brief
+
+    schedule.save_cohort(_gcpp45().model_copy(update={"start": "2026-11-08"}))
+    cu, user = _asha(monkeypatch)
+    monkeypatch.setattr(brief, "_today", lambda: date(2026, 11, 25))  # week 3: step 1
+    b = schedule.week(cu, user, now=datetime(2026, 11, 25, 10, 0, tzinfo=IST))["brief"]
+    assert b["step"] == 1 and b["week"] == 3 and b["framework"] == "bardach" and b["title"] == "Define the problem"
+    assert b["available"] is False and b["written"] is False

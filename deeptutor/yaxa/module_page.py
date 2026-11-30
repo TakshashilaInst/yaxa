@@ -169,11 +169,6 @@ def _learn_status(user_id: str, module: str, session: str) -> dict[str, Any]:
     return learn_status(user_id, module, session)
 
 
-def _layer_status(user_id: str, module: str, session: str) -> dict[str, Any]:
-    from .brief import layer_status  # noqa: PLC0415 - late, like _check_status
-
-    return layer_status(user_id, module, session)
-
 
 @router.get("/{code}")
 async def module_view(code: str) -> dict[str, Any]:
@@ -209,7 +204,6 @@ async def module_view(code: str) -> dict[str, Any]:
                 "progress": {k: progress[u.id][k] for k in ("status", "answered", "last_scores", "review")} if u.id in progress else None,
                 "check": _check_status(cu.id, module.code, u.id),  # the 5-question check before the session
                 "learn": _learn_status(cu.id, module.code, u.id),  # the Learn session on the weekly case
-                "layer": _layer_status(cu.id, module.code, u.id),  # this session's layer of the student's brief
                 "after": after.approved_note(cohort.code if cohort else None, module.code, u.id),  # faculty's note after the live session
             }
             for u in module.units

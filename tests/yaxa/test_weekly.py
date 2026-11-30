@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 import pytest
 
-from deeptutor.yaxa import cases, catalog, mailer, schedule, store, weekly
+from deeptutor.yaxa import cases, catalog, layers, mailer, schedule, store, weekly
 from deeptutor.yaxa.schedule import Cohort, Session
 
 SUN = date(2026, 11, 29)
@@ -64,6 +64,38 @@ def test_no_sessions_this_week_means_no_mail():
     c = schedule.load_cohort("GCPP45")
     c.sessions = [Session(code="CP12", date="2026-12-12")]
     assert weekly.compose("sunday", c) == []
+
+
+def _approve(fw, n):
+    layers.save_layer(layers.Layer(framework=fw, step=n, status="approved", prompt="p", self_check=["a", "b", "c"]))
+
+
+def test_sunday_names_this_weeks_brief_step():
+    c = schedule.load_cohort("GCPP45")
+    c.start = "2026-11-15"  # Sun 29 Nov starts week 3: step 1
+    assert "policy brief" not in weekly.compose("sunday", c)[0]["text"]  # no approved task yet
+    _approve("bardach", 1)
+    _approve("ct23", 1)
+    text = weekly.compose("sunday", c)[0]["text"]
+    assert "Step 1: Define the problem (APP, DFA)" in text and "Step 1: Understand the technology and its ecosystem (TP)" in text
+    c.track_email_groups = {"TP": "gcpp45-tp@example.org"}
+    text = weekly.compose("sunday", c)[0]["text"]
+    assert "Understand the technology" in text and "Define the problem" not in text
+
+
+def test_sunday_week_two_asks_for_a_problem():
+    c = schedule.load_cohort("GCPP45")
+    c.start = "2026-11-22"
+    assert "name the problem" in weekly.compose("sunday", c)[0]["text"]
+
+
+def test_friday_counts_this_weeks_step(monkeypatch):
+    from deeptutor.yaxa import sprint_brief
+
+    monkeypatch.setattr(sprint_brief, "step_data", lambda code, now=None: [
+        {"framework": "bardach", "framework_title": "B", "step": 1, "title": "Define the problem", "available": True, "enrolled": 9, "written": 4}])
+    text = weekly.compose("friday", schedule.load_cohort("GCPP45"))[0]["text"]
+    assert "Brief step 1 (Define the problem): 4 of 9 wrote it" in text
 
 
 def test_friday_goes_to_faculty_group():

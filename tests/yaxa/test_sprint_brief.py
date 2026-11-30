@@ -1,4 +1,4 @@
-"""Friday brief additions: explain-back share and gaps, anonymised brief-layer patterns, a debate framing."""
+"""Friday brief additions: explain-back share and gaps, a debate framing, anonymised patterns in this week's brief step."""
 
 from __future__ import annotations
 
@@ -29,12 +29,12 @@ NOW = datetime(2026, 11, 27, 10, 0, tzinfo=schedule.IST)
 
 def setup_cohort(n: int = 4):
     soon = (NOW + timedelta(days=1)).date().isoformat()
-    schedule.save_cohort(schedule.Cohort(code="GCPP45", programme="GCPP",
+    schedule.save_cohort(schedule.Cohort(code="GCPP45", programme="GCPP", start="2026-11-08",  # NOW is in week 3: step 1
                                          sessions=[schedule.Session(code="CP11", date=soon, time="10:00")]))
     cases.save_case(cases.Case(module="GCPP-Fundamentals", session="CP11", status="approved", title="Manipur", situation="x " * 160,
                                opening="What broke?", grasp=["State holds legitimate force", "Government is temporary"]))
-    layers.save_layer(layers.Layer(module="GCPP-Fundamentals", session="CP11", status="approved",
-                                   prompt="Which institutions hold authority over your problem?", self_check=["a", "b", "c"]))
+    layers.save_layer(layers.Layer(framework="ct23", step=1, status="approved",
+                                   prompt="Describe the technology behind your problem and its supply chain.", self_check=["a", "b", "c"]))
     ids = []
     for i in range(n):
         uid = f"s{i}"
@@ -48,7 +48,7 @@ def setup_cohort(n: int = 4):
 def write_layer(uid: str, text: str, title: str = "Drone rules"):
     data = brief.load(uid)
     data["problem"]["title"] = title
-    data["layers"]["GCPP-Fundamentals/CP11"] = {"text": text}
+    data["steps"]["ct23/1"] = {"text": text}
     brief._save(uid, data)
 
 
@@ -78,7 +78,29 @@ def test_counts_explained_share(monkeypatch, model):
     rows = sprint_brief.sprint_data("GCPP45", now=NOW)
     r = rows[0]
     assert (r["session"], r["enrolled"], r["learn"]["started"], r["learn"]["explained"]) == ("CP11", 4, 2, 1)
-    assert r["layer"] == {"available": True, "written": 0}
+    assert "layer" not in r
+
+
+def test_step_counts_per_framework(monkeypatch, model):
+    ids = setup_cohort()
+    write_layer(ids[0], "Something about the supply chain.")
+    rows = sprint_brief.step_data("GCPP45", now=NOW)
+    assert rows == [{"framework": "ct23", "framework_title": "A framework for governing emerging technologies", "step": 1,
+                     "title": "Understand the technology and its ecosystem", "available": True, "enrolled": 4, "written": 1}]
+
+
+def test_no_step_rows_before_week_three(monkeypatch, model):
+    setup_cohort()
+    assert sprint_brief.step_data("GCPP45", now=NOW - timedelta(days=14)) == []
+
+
+def test_session_patterns_never_see_brief_texts(monkeypatch, model):
+    ids = setup_cohort()
+    for uid in ids[:3]:
+        write_layer(uid, "The ministry decides everything about drones in farming areas.")
+    cases.mark_learn(ids[0], "GCPP-Fundamentals", "CP11", status="tried", attempts=[{"missing": ["Government is temporary"]}])
+    out = asyncio.run(sprint_brief.patterns(SimpleNamespace(id="boss"), "GCPP45", sprint_brief.sprint_data("GCPP45", now=NOW)[0], True))
+    assert "ministry decides" not in json.dumps(model.messages) and out["gaps"] and out["debate"]
 
 
 def test_staff_excluded(monkeypatch, model):
@@ -95,7 +117,7 @@ def test_patterns_need_three_writers(monkeypatch, model):
     ids = setup_cohort()
     for uid in ids[:2]:
         write_layer(uid, "The ministry decides everything about drones in farming areas.")
-    out = asyncio.run(sprint_brief.patterns(SimpleNamespace(id="boss"), "GCPP45", sprint_brief.sprint_data("GCPP45", now=NOW)[0], True))
+    out = asyncio.run(sprint_brief.step_patterns(SimpleNamespace(id="boss"), "GCPP45", sprint_brief.step_data("GCPP45", now=NOW)[0], True))
     assert "ministry decides" not in json.dumps(model.messages or "")
     assert out["weaknesses"] == [] and out["note"]
 
@@ -108,10 +130,9 @@ def test_patterns_drop_quotations_and_problem_titles(monkeypatch, model):
                               "weaknesses": ["One wrote that the ministry decides everything about drones", "Kisan drone subsidy is weak",
                                              "Most named an institution but not its legitimacy"],
                               "debate": "Is force enough?"})
-    sess = sprint_brief.sprint_data("GCPP45", now=NOW)[0]
-    out = asyncio.run(sprint_brief.patterns(SimpleNamespace(id="boss"), "GCPP45", sess, True))
+    row = sprint_brief.step_data("GCPP45", now=NOW)[0]
+    out = asyncio.run(sprint_brief.step_patterns(SimpleNamespace(id="boss"), "GCPP45", row, True))
     assert out["weaknesses"] == ["Most named an institution but not its legitimacy"]
-    assert out["debate"] == "Is force enough?"
     assert "Student 0" not in model.messages[1]["content"] and "s0" not in model.messages[1]["content"].split()
 
 
@@ -119,12 +140,12 @@ def test_patterns_cached_until_data_changes(monkeypatch, model):
     ids = setup_cohort()
     for uid in ids[:3]:
         write_layer(uid, "Some reasoning here about who holds authority.")
-    sess = sprint_brief.sprint_data("GCPP45", now=NOW)[0]
-    asyncio.run(sprint_brief.patterns(SimpleNamespace(id="boss"), "GCPP45", sess, False))
-    asyncio.run(sprint_brief.patterns(SimpleNamespace(id="boss"), "GCPP45", sess, False))
+    row = sprint_brief.step_data("GCPP45", now=NOW)[0]
+    asyncio.run(sprint_brief.step_patterns(SimpleNamespace(id="boss"), "GCPP45", row, False))
+    asyncio.run(sprint_brief.step_patterns(SimpleNamespace(id="boss"), "GCPP45", row, False))
     assert model.calls == 1
     write_layer(ids[3], "A fourth student's reasoning about authority.")
-    asyncio.run(sprint_brief.patterns(SimpleNamespace(id="boss"), "GCPP45", sprint_brief.sprint_data("GCPP45", now=NOW)[0], False))
+    asyncio.run(sprint_brief.step_patterns(SimpleNamespace(id="boss"), "GCPP45", sprint_brief.step_data("GCPP45", now=NOW)[0], False))
     assert model.calls == 2
 
 

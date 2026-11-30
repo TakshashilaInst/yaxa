@@ -348,7 +348,7 @@ def week(cu, user: store.YaxaUser, now: datetime | None = None) -> dict:
     """The learner's next seven days: their sessions with prep readings, and key dates."""
     c = learner_cohort(user)
     if not c:
-        return {"cohort": None, "sessions": [], "dates": []}
+        return {"cohort": None, "sessions": [], "dates": [], "brief": None}
     now = (now or datetime.now(IST)).astimezone(IST)
     cat = get_catalog()
     track = next((e.track for e in user.enrolments if e.cohort == c.code), None)
@@ -390,7 +390,6 @@ def week(cu, user: store.YaxaUser, now: datetime | None = None) -> dict:
             # the sprint: Learn on the weekly case, then the check, then the live session
             "learn": module_page._learn_status(user.user_id, mod.code, s.code),
             "check": module_page._check_status(user.user_id, mod.code, s.code),
-            "layer": module_page._layer_status(user.user_id, mod.code, s.code),
         })
     today = now.date()
     dates = [
@@ -398,7 +397,10 @@ def week(cu, user: store.YaxaUser, now: datetime | None = None) -> dict:
         for d in sorted(c.dates, key=lambda d: d.date)
         if (not d.track or d.track == track) and today <= date.fromisoformat(d.date) <= today + DATES_AHEAD
     ]
-    return {"cohort": c.code, "sessions": rows, "dates": dates}
+    from .brief import step_status  # noqa: PLC0415 - brief imports schedule late too
+
+    # the brief runs on its own weekly steps (Bardach or CT23), not on sessions
+    return {"cohort": c.code, "sessions": rows, "dates": dates, "brief": step_status(user)}
 
 
 class OpenedBody(BaseModel):

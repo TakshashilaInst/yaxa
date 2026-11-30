@@ -1,8 +1,12 @@
-"""Brief layer prompts: per session, Yaxa drafts the layer task and self-check; faculty approve."""
+"""Brief steps: eight programme-level steps (Bardach, or CT23 for TP), one per cohort week from week 3.
+
+Yaxa drafts each step's task and self-check from the framework's guidance; faculty approve once per framework.
+"""
 
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,8 +34,8 @@ def as_user(monkeypatch, uid: str, *, staff: bool = False):
 
 
 def _layer(**kw) -> layers.Layer:
-    base = dict(module="GCPP-Fundamentals", session="CP11", prompt="Which institutions hold authority over your problem, and why do people accept it?",
-                self_check=["I named the institution", "I said where its legitimacy comes from", "I named a constitutional limit"])
+    base = dict(framework="bardach", step=1, prompt="State your problem precisely, as a welfare loss, not as the absence of a policy you like.",
+                self_check=["I named who is worse off", "I compared against an alternative", "I said who can act"])
     base.update(kw)
     return layers.Layer(**base)
 
@@ -46,8 +50,8 @@ class FakeModel:
         return self.reply
 
 
-DRAFT = json.dumps({"prompt": "Which institutions hold authority over your problem, and why do people accept it?",
-                    "self_check": ["I named the institution", "I explained legitimacy", "I named a limit"]})
+DRAFT = json.dumps({"prompt": "State your problem precisely, as a welfare loss, not as the absence of a policy you like.",
+                    "self_check": ["I named who is worse off", "I compared against an alternative", "I said who can act"]})
 
 
 @pytest.fixture
@@ -58,6 +62,45 @@ def model(monkeypatch):
     return fake
 
 
+def test_two_frameworks_of_eight_steps():
+    b, c = layers.framework("bardach"), layers.framework("ct23")
+    assert [s.n for s in b.steps] == list(range(1, 9)) == [s.n for s in c.steps]
+    assert b.steps[0].title == "Define the problem" and b.steps[7].title == "Tell your story"
+    assert c.steps[2].title == "Confront the moral dilemmas" and c.steps[7].title == "Tell the story"
+    assert all(s.guidance and s.key_question for f in (b, c) for s in f.steps)
+
+
+def test_track_picks_framework():
+    assert layers.framework_key_for("TP") == "ct23"
+    assert layers.framework_key_for("APP") == layers.framework_key_for("DFA") == layers.framework_key_for(None) == "bardach"
+
+
+def test_weeks_count_from_the_sunday_of_the_start():
+    start = "2027-01-09"  # a Saturday: week 1 began Sunday 3 Jan
+    assert layers.cohort_week(start, date(2027, 1, 3)) == 1
+    assert layers.cohort_week(start, date(2027, 1, 9)) == 1
+    assert layers.cohort_week(start, date(2027, 1, 10)) == 2
+    assert layers.cohort_week(start, date(2027, 1, 1)) == 0  # before the start
+    assert layers.cohort_week("", date(2027, 1, 10)) is None
+
+
+def test_plan_one_step_a_week_from_week_three():
+    start = "2027-01-03"
+    p = lambda d: layers.plan(start, d)  # noqa: E731
+    assert p(date(2027, 1, 5)) == {"week": 1, "current": 0, "open_upto": 0, "final": False}
+    assert p(date(2027, 1, 12)) == {"week": 2, "current": 0, "open_upto": 0, "final": False}
+    assert p(date(2027, 1, 17)) == {"week": 3, "current": 1, "open_upto": 1, "final": False}
+    assert p(date(2027, 3, 13)) == {"week": 10, "current": 8, "open_upto": 8, "final": False}
+    assert p(date(2027, 3, 14)) == {"week": 11, "current": 0, "open_upto": 8, "final": True}
+    assert layers.plan("", date(2027, 1, 5)) == {"week": None, "current": 0, "open_upto": 8, "final": True}
+
+
+def test_step_opens_on_its_sunday():
+    assert layers.step_opens("2027-01-09", 1) == date(2027, 1, 17)
+    assert layers.step_opens("2027-01-09", 8) == date(2027, 3, 7)
+    assert layers.step_opens("", 1) is None
+
+
 def test_validate():
     assert layers.validate(_layer()) == []
     assert layers.validate(_layer(prompt="short"))
@@ -65,52 +108,53 @@ def test_validate():
     assert layers.validate(_layer(self_check=[f"q{i}" for i in range(6)]))
 
 
-def test_hint_from_mapping_table():
-    assert "authority" in layers.hint_for("GCPP-Fundamentals", "CP11").lower()
-    assert "bardach" in layers.hint_for("TP-RS", "CT23").lower()
-    assert "market failure" in layers.hint_for("TP-IE", "CT3x").lower()
-    assert "second-order" in layers.hint_for("TP-IE", "CP44").lower()
-    assert "technology" in layers.hint_for("TP-AI", "CT41").lower()
-    assert layers.hint_for("GCPP173", "U01") == ""
-
-
-def test_draft_uses_hint_and_saves_draft(monkeypatch, model):
+def test_draft_uses_framework_guidance_and_saves_draft(monkeypatch, model):
     as_user(monkeypatch, "boss", staff=True)
-    out = asyncio.run(layers.admin_draft("GCPP-Fundamentals", "CP11"))
-    assert out["status"] == "draft" and len(out["self_check"]) == 3
-    assert "authority" in model.messages[1]["content"].lower()
-    assert layers.approved_layer("GCPP-Fundamentals", "CP11") is None
+    out = asyncio.run(layers.admin_draft("ct23", 3))
+    assert out["status"] == "draft" and len(out["self_check"]) == 3 and out["framework"] == "ct23" and out["step"] == 3
+    assert "moral dilemmas" in model.messages[1]["content"].lower()
+    assert layers.approved_layer("ct23", 3) is None
 
 
 def test_approve_then_visible(monkeypatch):
     as_user(monkeypatch, "boss", staff=True)
     layers.save_layer(_layer())
-    out = asyncio.run(layers.admin_approve("GCPP-Fundamentals", "CP11"))
+    out = asyncio.run(layers.admin_approve("bardach", 1))
     assert out["status"] == "approved" and out["approved_by"] == "Boss"
-    assert layers.approved_layer("GCPP-Fundamentals", "CP11").prompt.startswith("Which")
-    asyncio.run(layers.admin_unpublish("GCPP-Fundamentals", "CP11"))
-    assert layers.approved_layer("GCPP-Fundamentals", "CP11") is None
+    assert layers.approved_layer("bardach", 1).prompt.startswith("State")
+    assert layers.approved_layer("ct23", 1) is None  # each framework approves its own
+    asyncio.run(layers.admin_unpublish("bardach", 1))
+    assert layers.approved_layer("bardach", 1) is None
 
 
 def test_edit_invalid_is_400(monkeypatch):
     as_user(monkeypatch, "boss", staff=True)
     layers.save_layer(_layer())
     with pytest.raises(HTTPException) as e:
-        asyncio.run(layers.admin_save("GCPP-Fundamentals", "CP11", layers.EditBody(prompt="x", self_check=["a", "b", "c"])))
+        asyncio.run(layers.admin_save("bardach", 1, layers.EditBody(prompt="x", self_check=["a", "b", "c"])))
     assert e.value.status_code == 400
+
+
+def test_unknown_framework_or_step_is_404(monkeypatch):
+    as_user(monkeypatch, "boss", staff=True)
+    for fw, n in (("nope", 1), ("bardach", 9), ("bardach", 0)):
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(layers.admin_get(fw, n))
+        assert e.value.status_code == 404
 
 
 def test_student_cannot_draft(monkeypatch, model):
     as_user(monkeypatch, "ravi")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(layers.admin_draft("GCPP-Fundamentals", "CP11"))
-    assert e.value.status_code == 403 and e.value.detail == "Layer prompts are edited by faculty" and model.calls == 0
+        asyncio.run(layers.admin_draft("bardach", 1))
+    assert e.value.status_code == 403 and model.calls == 0
 
 
 def test_admin_list(monkeypatch):
     as_user(monkeypatch, "boss", staff=True)
     layers.save_layer(_layer(status="approved"))
-    rows = asyncio.run(layers.admin_list("GCPP-Fundamentals"))
-    assert next(r for r in rows if r["session"] == "CP11")["status"] == "approved"
-    assert next(r for r in rows if r["session"] == "CP10")["status"] == "none"
-    assert next(r for r in rows if r["session"] == "CP10")["hint"]
+    out = asyncio.run(layers.admin_list())
+    assert [f["key"] for f in out] == ["bardach", "ct23"]
+    assert out[0]["tracks"] == ["APP", "DFA"] and out[1]["tracks"] == ["TP"]
+    assert [s["status"] for s in out[0]["steps"]][:2] == ["approved", "none"]
+    assert out[1]["steps"][0]["title"] == "Understand the technology and its ecosystem"

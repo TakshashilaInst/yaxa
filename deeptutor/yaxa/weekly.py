@@ -1,9 +1,10 @@
 """Weekly emails, sent by a systemd timer (``python -m deeptutor.yaxa.weekly sunday|friday``).
 
 - Sunday: to each cohort's email group (or each track's group, when set), the sessions in the
-  week ahead and what is live for each: Learn, Apply, Check, readings.
+  week ahead and what is live for each (Learn, Check, readings), and the week's brief step
+  (week 2: name the problem; weeks 3-10: one framework step; then the final revision).
 - Friday: to the cohort's faculty group, the week's numbers (who started Learn, explained back,
-  wrote their layer; class questions waiting) and a link to the Friday brief.
+  wrote this week's brief step; class questions waiting) and a link to the Friday brief.
 
 Only cohorts with ``weekly_email`` on, not closed, get mail; each address gets each kind at most
 once a day. Plain text, no tracking. Staff can preview and send themselves a test first.
@@ -61,8 +62,6 @@ def _session_block(s) -> str:
     lines = [f"{s.code} · {u.title} ({when})"]
     if cases.approved_case(m.code, s.code):
         lines.append("  Learn (Sun–Tue): Start Learn on the session. Yaxa opens with a case; about 20 minutes.")
-    if layers.approved_layer(m.code, s.code):
-        lines.append("  Apply (Wed–Thu): add this session's layer to your policy brief.")
     chk = checks.load_set(m.code, s.code)
     if chk and chk.status == "approved":
         lines.append("  Check (before Saturday): take the session check.")
@@ -70,22 +69,48 @@ def _session_block(s) -> str:
     return "\n".join(lines)
 
 
+def _brief_block(c: Cohort, today: date, tracks: list[str] | None) -> str:
+    """This week's brief work for these tracks (None: the whole cohort)."""
+    p = layers.plan(c.start, today) if c.start else None
+    if not p or p["week"] is None or p["week"] < layers.NAME_PROBLEM_WEEK:
+        return ""
+    link = f"{SITE}/learn/brief"
+    if p["week"] == layers.NAME_PROBLEM_WEEK:
+        return f"Your policy brief: this week, name the problem your brief will tackle. {link}"
+    if p["final"]:
+        return f"Your policy brief: revise the whole brief, and try one unseen topic. {link}"
+    n = p["current"]
+    keys = sorted({layers.framework_key_for(t) for t in tracks}) if tracks else list(layers.FRAMEWORKS)
+    lines = []
+    for key in keys:
+        f = layers.framework(key)
+        if f and layers.approved_layer(key, n):
+            who = "" if tracks else f" ({', '.join(layers._tracks(key))})"
+            lines.append(f"  Step {n}: {f.step(n).title}{who}")
+    if not lines:
+        return ""
+    return "Your policy brief, any time this week (earlier steps stay open):\n" + "\n".join(lines) + f"\n  {link}"
+
+
 def _sunday(c: Cohort, today: date) -> list[dict[str, str]]:
     week = _week(c, today)
     if not week:
         return []
     prog = get_catalog().programme(c.programme)
-    targets: list[tuple[str, list[str] | None]] = []
+    targets: list[tuple[str, list[str] | None, list[str] | None]] = []
     if c.track_email_groups:
-        targets = [(g, prog.module_codes(t) if prog else None) for t, g in c.track_email_groups.items() if g]
+        targets = [(g, prog.module_codes(t) if prog else None, [t]) for t, g in c.track_email_groups.items() if g]
     elif c.email_group:
-        targets = [(c.email_group, None)]
+        targets = [(c.email_group, None, None)]
     out = []
-    for to, modules in targets:
+    for to, modules, tracks in targets:
         blocks = [b for s in week if (modules is None or (_module_of(s.code)[0] and _module_of(s.code)[0].code in modules))
                   for b in [_session_block(s)] if b]
         if not blocks:
             continue
+        step = _brief_block(c, today, tracks)
+        if step:
+            blocks.append(step)
         sat = max(s.date for s in week)
         text = (f"Hello,\n\nYour week in Yaxa, ahead of the live session on {_day(sat)}.\n\n" + "\n\n".join(blocks)
                 + f"\n\nOpen this week: {SITE}/learn\nNew to the weekly rhythm? {SITE}/learn/how-it-works\n\n— Takshashila\n")
@@ -108,15 +133,16 @@ def _friday(c: Cohort, today: date) -> list[dict[str, str]]:
         bits = [f"{r['enrolled']} enrolled"]
         if r["learn"]["case"]:
             bits.append(f"{r['learn']['started']} started Learn, {r['learn']['explained']} explained the idea back")
-        if r["layer"]["available"]:
-            bits.append(f"{r['layer']['written']} wrote their brief layer")
         lines.append(f"{r['session']} · {r['title']}: " + "; ".join(bits))
+    for st in sprint_brief.step_data(c.code, datetime.combine(today, datetime.min.time(), IST)):
+        live = "" if st["available"] else " (task not approved yet)"
+        lines.append(f"Brief step {st['step']} ({st['title']}): {st['written']} of {st['enrolled']} wrote it{live}")
     if not lines and not week:
         return []
     if not lines:
-        lines = [f"{s.code}: no Learn case or brief layer is live yet." for s in week]
+        lines = [f"{s.code}: no Learn case is live yet." for s in week]
     text = ("Hello,\n\nAhead of Saturday's session, here is how the cohort's week went.\n\n" + "\n".join(lines)
-            + f"\n\nThe Friday brief (common gaps, brief-layer patterns, a debate question): {SITE}/learn/faculty"
+            + f"\n\nThe Friday brief (common gaps, brief-step patterns, a debate question): {SITE}/learn/faculty"
             + f"\nClass questions waiting: {SITE}/learn/faculty/discussion"
             + f"\nPrepare the next sessions: {SITE}/learn/faculty/prepare\n\n— Yaxa\n")
     return [{"to": c.faculty_email_group, "subject": f"[{c.code}] Friday brief", "text": text}]

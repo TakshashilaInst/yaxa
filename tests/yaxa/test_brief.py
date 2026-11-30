@@ -1,8 +1,9 @@
-"""The brief: each student's private policy brief on their own problem, built one layer per session."""
+"""The brief: each student's private policy brief on their own problem, built one framework step a week."""
 
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from deeptutor.yaxa import brief, catalog, community, layers, store
+from deeptutor.yaxa import brief, catalog, community, layers, schedule, store
 
 
 @pytest.fixture(autouse=True)
@@ -33,10 +34,10 @@ def words(n: int, w: str = "word") -> str:
     return " ".join([w] * n)
 
 
-def approve_layer(module="GCPP-Fundamentals", session="CP11"):
-    layers.save_layer(layers.Layer(module=module, session=session, status="approved",
-                                   prompt="Which institutions hold authority over your problem, and why do people accept it?",
-                                   self_check=["I named the institution", "I explained legitimacy", "I named a limit"]))
+def approve_step(fw="ct23", step=1):
+    layers.save_layer(layers.Layer(framework=fw, step=step, status="approved",
+                                   prompt="Describe the technology behind your problem: its supply chain, maturity and strategic weight.",
+                                   self_check=["I named the inputs", "I placed it on the S curve", "I tested the strategic label"]))
 
 
 class FakeModel:
@@ -63,98 +64,131 @@ def model(monkeypatch):
     return fake
 
 
-def test_empty_brief_lists_approved_layers_only(monkeypatch):
-    as_user(monkeypatch, "ravi")
-    approve_layer()
-    layers.save_layer(layers.Layer(module="GCPP-Fundamentals", session="CP12", prompt=words(20), self_check=["a", "b", "c"]))  # draft
+def test_brief_lists_all_eight_steps_with_approved_tasks_only(monkeypatch):
+    as_user(monkeypatch, "ravi")  # TP: the CT23 framework
+    approve_step()
+    layers.save_layer(layers.Layer(framework="ct23", step=2, prompt=words(20), self_check=["a", "b", "c"]))  # draft
     out = asyncio.run(brief.get_brief())
     assert out["problem"] == {"title": "", "text": "", "updated_at": ""}
-    assert [(r["module"], r["session"]) for r in out["layers"]] == [("GCPP-Fundamentals", "CP11")]
-    assert out["layers"][0]["text"] == "" and out["layers"][0]["self_check"]
+    assert out["framework"]["key"] == "ct23" and len(out["steps"]) == 8
+    assert out["steps"][0]["title"] == "Understand the technology and its ecosystem"
+    assert out["steps"][0]["available"] and out["steps"][0]["prompt"] and out["steps"][0]["text"] == ""
+    assert not out["steps"][1]["available"] and out["steps"][1]["prompt"] == ""  # a draft is never shown
+
+
+def test_app_and_dfa_follow_bardach(monkeypatch):
+    as_user(monkeypatch, "meera", track="APP")
+    out = asyncio.run(brief.get_brief())
+    assert out["framework"]["key"] == "bardach" and out["steps"][0]["title"] == "Define the problem"
+
+
+def _cohort_from(start: str):
+    schedule.save_cohort(schedule.Cohort(code="GCPP45", programme="GCPP", start=start))
+
+
+def test_steps_open_one_a_week_from_week_three(monkeypatch):
+    as_user(monkeypatch, "ravi")
+    _cohort_from("2027-01-03")
+    approve_step(step=1)
+    approve_step(step=2)
+    monkeypatch.setattr(brief, "_today", lambda: date(2027, 1, 12))  # week 2: name the problem
+    out = asyncio.run(brief.get_brief())
+    assert out["plan"]["week"] == 2 and out["plan"]["current"] == 0
+    assert not out["steps"][0]["open"] and out["steps"][0]["opens"] == "2027-01-17" and out["steps"][0]["prompt"] == ""
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(brief.put_step(1, brief.StepBody(text="early")))
+    assert e.value.status_code == 403
+    monkeypatch.setattr(brief, "_today", lambda: date(2027, 1, 24))  # week 4: step 2, step 1 stays open
+    out = asyncio.run(brief.get_brief())
+    assert out["plan"]["current"] == 2 and [s["open"] for s in out["steps"][:3]] == [True, True, False]
+    asyncio.run(brief.put_step(1, brief.StepBody(text="Still revising step one.")))
 
 
 def test_problem_and_layer_saved_privately(monkeypatch):
     as_user(monkeypatch, "ravi")
-    approve_layer()
+    approve_step()
     asyncio.run(brief.put_problem(brief.ProblemBody(title="Drone rules for farms", text="Farmers can't fly sprayers legally.")))
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text="zebracrossing " * 50, ratings={"0": "yes", "2": "partly"})))
+    asyncio.run(brief.put_step(1, brief.StepBody(text="zebracrossing " * 50, ratings={"0": "yes", "2": "partly"})))
     out = asyncio.run(brief.get_brief())
     assert out["problem"]["title"] == "Drone rules for farms"
-    assert out["layers"][0]["ratings"] == {"0": "yes", "2": "partly"}
+    assert out["steps"][0]["ratings"] == {"0": "yes", "2": "partly"}
     for f in community.root().rglob("*"):  # nothing outside the student's own brief file
         if f.is_file() and f.parent.name != "briefs":
             assert "zebracrossing" not in f.read_text(errors="ignore")
     as_user(monkeypatch, "asha")
-    assert asyncio.run(brief.get_brief())["layers"][0]["text"] == ""  # another student sees only their own
+    assert asyncio.run(brief.get_brief())["steps"][0]["text"] == ""  # another student sees only their own
 
 
 def test_bad_ratings_rejected(monkeypatch):
     as_user(monkeypatch, "ravi")
-    approve_layer()
+    approve_step()
     with pytest.raises(HTTPException) as e:
-        asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text="x", ratings={"0": "9/10"})))
+        asyncio.run(brief.put_step(1, brief.StepBody(text="x", ratings={"0": "9/10"})))
     assert e.value.status_code == 400
     with pytest.raises(HTTPException):
-        asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text="x", ratings={"7": "yes"})))
+        asyncio.run(brief.put_step(1, brief.StepBody(text="x", ratings={"7": "yes"})))
 
 
-def test_layer_must_be_approved(monkeypatch):
+def test_step_must_be_approved(monkeypatch):
     as_user(monkeypatch, "ravi")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text="x")))
+        asyncio.run(brief.put_step(1, brief.StepBody(text="x")))
+    assert e.value.status_code == 404
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(brief.put_step(9, brief.StepBody(text="x")))
     assert e.value.status_code == 404
 
 
 def test_critique_cites_web_and_never_rewrites(monkeypatch, model):
     as_user(monkeypatch, "ravi")
-    approve_layer()
+    approve_step()
     asyncio.run(brief.put_problem(brief.ProblemBody(title="Drone rules for farms", text="")))
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text=words(60))))
-    out = asyncio.run(brief.critique("GCPP-Fundamentals", "CP11"))
+    asyncio.run(brief.put_step(1, brief.StepBody(text=words(60))))
+    out = asyncio.run(brief.critique(1))
     assert "[W1]" in out["critique"] and out["sources"][0]["url"] == "https://example.gov.in/drones"
     system = model.messages[0]["content"]
     assert "never rewrite" in system.lower()
     assert "MeitY drone rules" in model.messages[1]["content"]
-    saved = asyncio.run(brief.get_brief())["layers"][0]["critiques"]
+    saved = asyncio.run(brief.get_brief())["steps"][0]["critiques"]
     assert len(saved) == 1
 
 
 def test_critique_needs_some_writing(monkeypatch, model):
     as_user(monkeypatch, "ravi")
-    approve_layer()
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text="too short")))
+    approve_step()
+    asyncio.run(brief.put_step(1, brief.StepBody(text="too short")))
     with pytest.raises(HTTPException) as e:
-        asyncio.run(brief.critique("GCPP-Fundamentals", "CP11"))
+        asyncio.run(brief.critique(1))
     assert e.value.status_code == 400 and model.calls == 0
 
 
 def test_critique_survives_search_failure(monkeypatch, model):
     as_user(monkeypatch, "ravi")
-    approve_layer()
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text=words(60))))
+    approve_step()
+    asyncio.run(brief.put_step(1, brief.StepBody(text=words(60))))
 
     def boom(q):
         raise RuntimeError("offline")
 
     monkeypatch.setattr(brief, "_web_search", boom)
-    out = asyncio.run(brief.critique("GCPP-Fundamentals", "CP11"))
+    out = asyncio.run(brief.critique(1))
     assert not any(x["ref"].startswith("W") for x in out["sources"]) and out["critique"]
 
 
 def test_keeps_last_three_critiques(monkeypatch, model):
     as_user(monkeypatch, "ravi")
-    approve_layer()
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text=words(60))))
+    approve_step()
+    asyncio.run(brief.put_step(1, brief.StepBody(text=words(60))))
     for _ in range(5):
-        asyncio.run(brief.critique("GCPP-Fundamentals", "CP11"))
-    assert len(asyncio.run(brief.get_brief())["layers"][0]["critiques"]) == brief.KEEP_CRITIQUES == 3
+        asyncio.run(brief.critique(1))
+    assert len(asyncio.run(brief.get_brief())["steps"][0]["critiques"]) == brief.KEEP_CRITIQUES == 3
 
 
 def test_export_is_markdown_of_own_work(monkeypatch):
     as_user(monkeypatch, "ravi")
-    approve_layer()
+    approve_step()
     asyncio.run(brief.put_problem(brief.ProblemBody(title="Drone rules for farms", text="Farmers can't fly.")))
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text="The DGCA holds authority.")))
+    asyncio.run(brief.put_step(1, brief.StepBody(text="The DGCA holds authority.")))
     res = asyncio.run(brief.export())
     body = res.body.decode()
     assert body.startswith("# Drone rules for farms") and "The DGCA holds authority." in body
@@ -173,13 +207,29 @@ def test_unseen_topic_matches_track(monkeypatch, model):
     assert asyncio.run(brief.propose_unseen(brief.UnseenBody(replace=True)))["text"] == ""
 
 
-def test_layer_status(monkeypatch):
+def test_step_status_for_the_week_view(monkeypatch):
     as_user(monkeypatch, "ravi")
-    assert brief.layer_status("ravi", "GCPP-Fundamentals", "CP11") == {"available": False, "written": False}
-    approve_layer()
-    assert brief.layer_status("ravi", "GCPP-Fundamentals", "CP11") == {"available": True, "written": False}
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text="Something.")))
-    assert brief.layer_status("ravi", "GCPP-Fundamentals", "CP11") == {"available": True, "written": True}
+    _cohort_from("2027-01-03")
+    monkeypatch.setattr(brief, "_today", lambda: date(2027, 1, 17))  # week 3: step 1
+    user = store.load_user("ravi")
+    assert brief.step_status(user) == {"framework": "ct23", "week": 3, "step": 1, "final": False, "name_problem": False,
+                                       "title": "Understand the technology and its ecosystem", "available": False,
+                                       "written": False, "problem_named": False}
+    approve_step()
+    asyncio.run(brief.put_step(1, brief.StepBody(text="Something.")))
+    st = brief.step_status(user)
+    assert st["available"] and st["written"]
+    monkeypatch.setattr(brief, "_today", lambda: date(2027, 1, 12))  # week 2
+    assert brief.step_status(user)["name_problem"] and brief.step_status(user)["step"] == 0
+
+
+def test_step_texts_for_aggregation(monkeypatch):
+    approve_step()
+    for uid in ("a1", "a2"):
+        as_user(monkeypatch, uid)
+        asyncio.run(brief.put_step(1, brief.StepBody(text=f"text of {uid}")))
+    assert brief.step_texts(["a1", "a2", "zz"], "ct23", 1) == ["text of a1", "text of a2"]
+    assert brief.step_texts(["a1"], "bardach", 1) == []
 
 
 def test_no_route_exposes_another_students_brief():
@@ -199,9 +249,9 @@ def test_unseen_critique_after_writing(monkeypatch, model):
 
 def test_critique_accepts_plain_text_reply(monkeypatch, model):
     as_user(monkeypatch, "ravi")
-    approve_layer()
-    asyncio.run(brief.put_layer("GCPP-Fundamentals", "CP11", brief.LayerBody(text=words(60))))
+    approve_step()
+    asyncio.run(brief.put_step(1, brief.StepBody(text=words(60))))
     model.reply = "Your paragraph names one institution [W1].\n\nWho actually enforces it?"
-    out = asyncio.run(brief.critique("GCPP-Fundamentals", "CP11"))
+    out = asyncio.run(brief.critique(1))
     assert out["critique"] == "Your paragraph names one institution [W1].\n\nWho actually enforces it?"
     assert model.calls == 1

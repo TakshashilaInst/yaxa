@@ -1,0 +1,74 @@
+# The brief framework for the APP and DFA tracks: Bardach's eightfold path, with Takshashila's India
+# annotations (from the bardach-policy-analysis skill in takshashila-scholar). Each step is one week of
+# the brief, cohort weeks 3-10. Yaxa uses "guidance" to draft the step task and to question students'
+# reasoning; students see the title, the key question and the faculty-approved task.
+key: bardach
+title: Bardach's eightfold path
+source: "Eugene Bardach, A Practical Guide for Policy Analysis, with Takshashila's India annotations"
+kb: GCPP-PAC  # course passages Yaxa cites when questioning a student's reasoning
+steps:
+  - n: 1
+    title: Define the problem
+    key_question: Compared to what alternative, and better or worse for whom?
+    guidance: |
+      State the problem precisely, not as the absence of your preferred solution. Frame it as a welfare loss,
+      market failure or coordination problem. Check state capacity on four dimensions: expenditure, size,
+      capability, ambition. Ask whether it is a Union List, State List or Concurrent List matter: the federal
+      structure often decides who can act. Do not frame it as the absence of a policy that exists in the West;
+      check whether an Indian institutional equivalent already exists.
+  - n: 2
+    title: Assemble the evidence
+    key_question: Is this evidence specific to India's context, or imported from a different institutional setting?
+    guidance: |
+      Gather data on the size of the problem and on the effects of possible solutions; be selective. Indian
+      primary sources: ministry annual reports, CAG audit reports, Parliamentary Standing Committee reports,
+      NITI Aayog papers, RBI reports. Set data against the right historical baseline, avoiding both
+      triumphalism and despair. Mark what is known, what is estimated and what is assumed.
+  - n: 3
+    title: Construct the alternatives
+    key_question: Have you included alternatives that challenge your prior, and non-intervention as a genuine option?
+    guidance: |
+      List all plausible alternatives, not just "do nothing" against the ideal. Markets, governments and
+      societies can all fail, so do not default to pure-market or pure-state answers. Indian options often
+      include regulation, public provision, PPPs, fiscal instruments (subsidies, taxes), training and
+      institution building, information provision, or explicit non-intervention with reasons. Check whose
+      interests each alternative serves.
+  - n: 4
+    title: Select the criteria
+    key_question: Are your criteria explicit and defensible, or are they smuggling in normative assumptions?
+    guidance: |
+      Define the criteria to judge the alternatives: efficiency, equity, political feasibility,
+      administrative feasibility, legality. Think better or worse, not good or bad. Political feasibility is
+      a legitimate criterion. Add implementation feasibility: given the state's existing capacity, can this be
+      delivered?
+  - n: 5
+    title: Project the outcomes
+    key_question: Which link in your causal chain is weakest?
+    guidance: |
+      For each alternative, forecast the outcome on each criterion, and say how uncertain it is. Force a
+      second-order check: what happens to adjacent systems? Map the causal loops: which reinforce the
+      intervention and which dampen it. Ask about the time horizon (short-run gain, long-run loss?) and who
+      bears the short-run cost. Separate necessary from sufficient conditions.
+  - n: 6
+    title: Confront the trade-offs
+    key_question: Where do your criteria conflict, and who wins and who loses under each trade-off?
+    guidance: |
+      Compare the alternatives on all criteria; there is rarely a dominant option. Judge by effects, not
+      stated goals. One rupee of government spending is not one rupee of welfare: leakage, administrative
+      cost and opportunity cost matter. If an option does well on efficiency and badly on equity, say so.
+  - n: 7
+    title: Decide
+    key_question: Who must act, and do they have the capability and mandate to act?
+    guidance: |
+      Recommend. Do not hide behind "further research is needed". Check that the implementing agency has the
+      capability, mandate and resources; if not, say what must be built and how long it takes. If the
+      first-best is politically impossible, recommend the second-best openly. Name the decision-maker:
+      minister, regulator, Parliament, state government.
+  - n: 8
+    title: Tell your story
+    key_question: What does your audience already believe, and what does your analysis add?
+    guidance: |
+      Write for a named audience: a ministry official, a parliamentary committee, a newspaper reader. The
+      register differs for each. Plain Indian English and direct claims, not hedged bureaucratic prose. Use
+      Takshashila's usage: Indian subcontinent, not South Asia; West Asia, not Middle East; avoid importing
+      Western debates wholesale.

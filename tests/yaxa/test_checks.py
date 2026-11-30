@@ -291,7 +291,10 @@ from datetime import datetime  # noqa: E402
 NOW = datetime(2026, 11, 26, 9, 0, tzinfo=schedule.IST)
 
 
-def _cohort(date: str = "2026-11-29"):
+def _cohort(date: str = ""):
+    from datetime import date as _d, timedelta as _td
+
+    date = date or (_d.today() + _td(days=1)).isoformat()  # a session just ahead, whatever day the suite runs
     schedule.save_cohort(schedule.Cohort(code="GCPP45", programme="GCPP",
                                          sessions=[schedule.Session(code="CP11", date=date, time="09:30")]))
 
