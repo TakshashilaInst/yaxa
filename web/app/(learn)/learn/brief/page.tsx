@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * My policy brief: the student's own problem, built one layer per session through the course. Private:
+ * My policy brief: the student's own problem, worked through one framework step a week (Bardach's eightfold
+ * path, or CT23 for the Technology Policy track) from week 3 to week 10. Earlier steps stay open. Private:
  * faculty never see it. Yaxa questions the reasoning on request and never writes it for them.
  */
 import Link from "next/link";
@@ -9,7 +10,7 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 
 import { Crumbs, FullPageMessage, LearnHeader, Thinking, useMe } from "@/features/yaxa/common";
-import { yaxa, type Brief, type BriefLayer, type Critique, type Rating } from "@/lib/yaxa-api";
+import { yaxa, type Brief, type BriefStep, type Critique, type Rating } from "@/lib/yaxa-api";
 
 const RATINGS: { value: Rating; label: string }[] = [
   { value: "no", label: "Not yet" },
@@ -18,6 +19,7 @@ const RATINGS: { value: Rating; label: string }[] = [
 ];
 const count = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 
 function CritiqueView({ c }: { c: Critique }) {
   return (
@@ -56,41 +58,51 @@ function Writer({ text, setText, onSave, saving, saved, critique, critiquing, pl
   );
 }
 
-function LayerCard({ layer }: { layer: BriefLayer }) {
+function StepCard({ layer, current }: { layer: BriefStep; current: boolean }) {
   const [text, setText] = useState(layer.text);
   const [ratings, setRatings] = useState(layer.ratings);
   const [saved, setSaved] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [critique, setCritique] = useState<Critique | null>(layer.critiques[layer.critiques.length - 1] ?? null);
-  const [open, setOpen] = useState(!layer.text);
+  const [open, setOpen] = useState(current && layer.available);
 
   const save = async (r = ratings, t = text) => {
     setBusy("save"); setError(null);
-    try { await yaxa.briefLayer(layer.module, layer.session, t, r); setSaved(true); } catch (e) { setError(errText(e)); }
+    try { await yaxa.briefStep(layer.step, t, r); setSaved(true); } catch (e) { setError(errText(e)); }
     setBusy(null);
   };
   const rate = (i: number, v: Rating) => { const r = { ...ratings, [String(i)]: v }; setRatings(r); void save(r); };
   const ask = async () => {
     setBusy("critique"); setError(null);
-    try { setCritique(await yaxa.briefCritique(layer.module, layer.session)); } catch (e) { setError(errText(e)); }
+    try { setCritique(await yaxa.briefCritique(layer.step)); } catch (e) { setError(errText(e)); }
     setBusy(null);
   };
 
   return (
-    <section className="yx-card" id={`${layer.module}-${layer.session}`} style={{ marginBottom: 14 }}>
+    <section className="yx-card" id={`step-${layer.step}`}
+      style={{ marginBottom: 14, opacity: layer.open ? 1 : 0.6, borderColor: current ? "var(--yx-accent, #F1A222)" : undefined }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
         <div>
-          <div className="yx-eyebrow">{layer.module} · {layer.session}{layer.text ? " · written ✓" : ""}</div>
+          <div className="yx-eyebrow">
+            Step {layer.step}{current ? " · this week" : ""}{layer.text ? " · written ✓" : ""}
+            {!layer.open && layer.opens ? ` · opens ${day(layer.opens)}` : ""}
+          </div>
           <h2 style={{ fontSize: 18, margin: "2px 0 4px" }}>{layer.title}</h2>
         </div>
-        <button className="yx-btn yx-btn-sm yx-btn-ghost" onClick={() => setOpen(!open)}>{open ? "Close" : layer.text ? "Open" : "Write"}</button>
+        {layer.available && (
+          <button className="yx-btn yx-btn-sm yx-btn-ghost" onClick={() => setOpen(!open)}>{open ? "Close" : layer.text ? "Open" : "Write"}</button>
+        )}
       </div>
-      <p style={{ margin: "4px 0 8px" }}><i>{layer.prompt}</i></p>
-      {open && (
+      <p className="yx-muted" style={{ margin: "2px 0 6px" }}>{layer.key_question}</p>
+      {layer.available && <p style={{ margin: "4px 0 8px" }}><i>{layer.prompt}</i></p>}
+      {layer.open && !layer.available && (
+        <p className="yx-muted" style={{ margin: "4px 0 0", fontSize: 14 }}>Faculty haven&apos;t opened this step&apos;s task yet.</p>
+      )}
+      {layer.available && open && (
         <>
           <Writer text={text} setText={(t) => { setText(t); setSaved(false); }} onSave={() => void save()} saving={busy === "save"} saved={saved}
-            critique={() => void ask()} critiquing={busy === "critique"} placeholder="Apply this session's idea to your problem, in your own words…" />
+            critique={() => void ask()} critiquing={busy === "critique"} placeholder="Do this step for your problem, in your own words…" />
           {!!layer.self_check.length && (
             <div style={{ marginTop: 12 }}>
               <div className="yx-eyebrow">Check yourself (only you see this)</div>
@@ -209,7 +221,9 @@ export default function BriefPage() {
   if (meError || error) return <div className="yx"><FullPageMessage><p className="yx-error">{meError || error}</p></FullPageMessage></div>;
   if (!me || !brief) return <div className="yx"><FullPageMessage><p className="yx-muted">Loading…</p></FullPageMessage></div>;
 
-  const written = brief.layers.filter((l) => l.text).length;
+  const written = brief.steps.filter((l) => l.text).length;
+  const { plan } = brief;
+  const tp = brief.framework.key === "ct23";
   return (
     <div className="yx">
       <LearnHeader me={me} center={<span className="yx-header-title">My policy brief</span>} />
@@ -222,26 +236,37 @@ export default function BriefPage() {
           </button>
         </div>
         <p className="yx-lede" style={{ marginTop: 6 }}>
-          One problem of your own, built up a layer at a time: each session adds the idea you just learned. It&apos;s private:
-          faculty never see it, and nothing is graded. It&apos;s yours to keep after the course.
+          One problem of your own, worked through {tp ? "Takshashila's framework for governing emerging technologies" : "Bardach's eightfold path"},
+          one step a week. It&apos;s private: faculty never see it, and nothing is graded. It&apos;s yours to keep after the course.
         </p>
         <p className="yx-muted" style={{ fontSize: 15 }}>
-          This is the <b>Apply</b> step of each week: after you Learn a session&apos;s idea, write its layer here, and let Yaxa
-          question your reasoning before the live session. <Link href="/learn/how-it-works">How a Yaxa week works</Link>
+          Name your problem in week 2. From week 3 to week 10 a new step opens each Sunday; earlier steps stay open, so go back and
+          revise as your thinking changes. In the final week, revise the whole brief and try one unseen topic.
+          The steps run on their own, alongside the sessions. <Link href="/learn/how-it-works">How a Yaxa week works</Link>
         </p>
+        {plan.week !== null && (
+          <p className="yx-card" style={{ padding: "10px 14px", margin: "0 0 16px" }}>
+            <b>Week {plan.week}.</b>{" "}
+            {plan.week < 2 ? "The brief starts next week: start thinking about a problem you care about."
+              : plan.week === 2 ? "This week: name your problem below."
+              : plan.final ? "Final week: revise the whole brief, then try the unseen topic."
+              : `This week: step ${plan.current}, ${brief.steps[plan.current - 1]?.title.toLowerCase()}.`}
+          </p>
+        )}
         <nav className="yx-onpage" aria-label="On this page">
           <span className="yx-eyebrow">On this page</span>
           <a href="#problem">My problem</a>
-          {brief.layers.map((l) => (
-            <a key={`${l.module}/${l.session}`} href={`#${l.module}-${l.session}`}>{l.text ? "✓ " : ""}{l.session}</a>
+          {brief.steps.map((l) => (
+            <a key={l.step} href={`#step-${l.step}`}>{l.text ? "✓ " : ""}Step {l.step}</a>
           ))}
-          <a href="#unseen">Unseen topic</a>
+          {plan.final && <a href="#unseen">Unseen topic</a>}
         </nav>
         <ProblemCard brief={brief} onSaved={(problem) => setBrief({ ...brief, problem })} />
-        <h2 className="yx-section-title">Layers <span className="yx-muted" style={{ fontWeight: 400, fontSize: 15 }}>· {written} of {brief.layers.length} written</span></h2>
-        {!brief.layers.length && <p className="yx-muted">No layers yet: they appear here as faculty open each session&apos;s layer.</p>}
-        {brief.layers.map((l) => <LayerCard key={`${l.module}/${l.session}`} layer={l} />)}
-        <UnseenCard brief={brief} />
+        <h2 className="yx-section-title">
+          {brief.framework.title} <span className="yx-muted" style={{ fontWeight: 400, fontSize: 15 }}>· {written} of {brief.steps.length} written</span>
+        </h2>
+        {brief.steps.map((l) => <StepCard key={l.step} layer={l} current={l.step === plan.current} />)}
+        {plan.final && <UnseenCard brief={brief} />}
       </main>
     </div>
   );

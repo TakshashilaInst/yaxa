@@ -1,22 +1,22 @@
 "use client";
 
 /**
- * Prepare next week: the cohort's sessions in the next two weeks (or every week), each with
- * its Learn case, Apply layer and Check, marked Missing, Draft or Live. "Draft what's missing"
- * has Yaxa write first drafts of the missing ones; faculty then review and approve each in its
- * editor. Faculty start with the modules they teach.
+ * Prepare next week: the brief step that opens each week (one row per week, with its task's status
+ * in each framework), then the cohort's sessions in the next two weeks (or every week), each with
+ * its Learn case and Check, marked Missing, Draft or Live. "Draft what's missing" has Yaxa write
+ * first drafts of the missing ones; faculty then review and approve each in its editor. Faculty
+ * start with the modules they teach.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { Crumbs, FullPageMessage, LearnHeader, Thinking, useMe } from "@/features/yaxa/common";
-import { yaxa, type CohortRow, type PrepRow, type PrepStatus } from "@/lib/yaxa-api";
+import { yaxa, type CohortRow, type PrepRow, type PrepStatus, type PrepStep } from "@/lib/yaxa-api";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const LABEL: Record<PrepStatus, string> = { none: "Missing", draft: "Draft", approved: "Live" };
 const STEPS = [
   { key: "case", name: "Learn case", editor: "/learn/faculty/cases" },
-  { key: "layer", name: "Apply layer", editor: "/learn/faculty/layers" },
   { key: "check", name: "Check", editor: "/learn/faculty/checks" },
 ] as const;
 
@@ -72,6 +72,7 @@ export default function PreparePage() {
   const [allWeeks, setAllWeeks] = useState(false);
   const [mineOnly, setMineOnly] = useState(true);
   const [rows, setRows] = useState<PrepRow[] | null>(null);
+  const [steps, setSteps] = useState<PrepStep[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export default function PreparePage() {
     yaxa.cohorts().then((c) => { setCohorts(c); setCohort((x) => x || c[c.length - 1]?.code || ""); }).catch((e) => setError(errText(e)));
   }, [me]);
   const load = useCallback(() => {
-    if (cohort) yaxa.prepare(cohort, allWeeks).then((d) => setRows(d.sessions)).catch((e) => setError(errText(e)));
+    if (cohort) yaxa.prepare(cohort, allWeeks).then((d) => { setRows(d.sessions); setSteps(d.steps ?? []); }).catch((e) => setError(errText(e)));
   }, [cohort, allWeeks]);
   useEffect(load, [load]);
 
@@ -96,8 +97,9 @@ export default function PreparePage() {
         <Crumbs items={[{ label: "Cohort brief", href: "/learn/faculty" }, { label: "Prepare next week" }]} />
         <h1 style={{ margin: "10px 0 4px" }}>Prepare next week</h1>
         <p className="yx-muted" style={{ marginTop: 0, fontSize: 15 }}>
-          Students see Learn, Apply and Check for a session only once you approve them. Yaxa can write first drafts of
-          whatever is missing; check the facts and approve each in its editor.
+          Students see Learn and Check for a session, and each brief step, only once you approve them. Yaxa can write first
+          drafts of whatever is missing; check the facts and approve each in its editor. Brief steps run on their own weekly
+          sequence, not on sessions, and are approved once for every cohort.
         </p>
         <div className="yx-sched-toolbar">
           <select value={cohort} onChange={(e) => setCohort(e.target.value)} aria-label="Cohort">
@@ -113,6 +115,26 @@ export default function PreparePage() {
           )}
         </div>
         {error && <p className="yx-error">{error}</p>}
+        {!!steps.length && (
+          <section>
+            <h2 className="yx-prep-date">Policy brief, one step a week</h2>
+            <ul className="yx-prep-list">
+              {steps.map((r) => (
+                <li key={r.step} className={`yx-prep-row${r.past ? " is-past" : ""}`}>
+                  <div className="yx-prep-head"><b>Step {r.step}</b><span className="yx-meta"> · opens {day(r.opens)}</span></div>
+                  <div className="yx-prep-steps">
+                    {r.frameworks.map((f) => (
+                      <Link key={f.key} href={`/learn/faculty/layers?framework=${f.key}&step=${r.step}`} className={`yx-prep-chip is-${f.status}`}
+                        title={f.framework_title}>
+                        {f.key === "ct23" ? "TP" : "APP, DFA"}: {f.title}: {LABEL[f.status]}
+                      </Link>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {rows && !shown.length && (
           <p className="yx-muted">No sessions in the next two weeks{mineOnly && teaches.length ? " for your modules" : ""}. Tick “Every week” to see the whole schedule.</p>
         )}

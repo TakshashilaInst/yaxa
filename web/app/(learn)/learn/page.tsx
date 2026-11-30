@@ -2,7 +2,7 @@
 
 /**
  * The student's home is "this week". Top to bottom: where they are in the week's rhythm (Learn,
- * Apply, Check, Saturday), what's new since their last visit, announcements, this week's sessions
+ * Apply = this week's brief step, Check, Saturday), what's new since their last visit, announcements, this week's sessions
  * each with one next step, their modules, and everything else folded under "More ways to study".
  */
 import Link from "next/link";
@@ -204,7 +204,7 @@ function Tools({ cohort }: { cohort?: string | null }) {
         )}
         <Link href="/learn/brief" className="yx-card yx-carry">
           <div className="yx-carry-title">My policy brief →</div>
-          <p className="yx-muted yx-carry-note">Your own problem, a layer each session. Private to you; Yaxa questions it, never writes it.</p>
+          <p className="yx-muted yx-carry-note">Your own problem, one framework step a week. Private to you; Yaxa questions it, never writes it.</p>
         </Link>
         <Link href="/learn/chat/new?scope=programme" className="yx-card yx-carry">
           <div className="yx-carry-title">Ask across my programme →</div>
@@ -270,7 +270,7 @@ export default function LearnHome() {
         {!enrolled && <EnrolPicker onDone={reload} />}
         <ThisWeek week={week} />
         {enrolled && !week?.cohort && fresh && (
-          <p className="yx-lede">Open a module below to start. Each session follows the same rhythm: Learn, Apply, Check, then the live session.</p>
+          <p className="yx-lede">Open a module below to start. Each week follows the same rhythm: Learn and Check for each session, one step of your policy brief, then the live session.</p>
         )}
 
         <section className="yx-home-section">

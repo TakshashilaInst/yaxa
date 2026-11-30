@@ -152,26 +152,43 @@ export interface ModuleUnitDetail {
   progress: Pick<UnitProgress, "status" | "answered" | "last_scores" | "review"> | null;
   check?: CheckStatus; // the 5-question check before the session
   learn?: LearnStatus; // the Learn session on the weekly case
-  layer?: LayerStatus; // this session's layer of the student's own brief
   after?: AfterNote | null; // faculty's note after this cohort's live session
 }
 
 // ---------- the brief (private to the student)
-export interface LayerStatus { available: boolean; written: boolean }
+// this week's brief step for the week view: week 2 names the problem, weeks 3-10 one step each, then the final week
+export interface StepStatus {
+  framework: string; week: number | null; step: number; final: boolean; name_problem: boolean; title: string;
+  available: boolean; written: boolean; problem_named: boolean;
+}
 export type Rating = "no" | "partly" | "yes";
 export interface Critique { critique: string; sources: { ref: string; title: string; url: string }[]; at: string }
-export interface BriefLayer {
-  module: string; module_title: string; session: string; title: string; prompt: string; self_check: string[];
-  text: string; ratings: Record<string, Rating>; critiques: Critique[]; updated_at: string;
+export interface BriefStep {
+  step: number; title: string; key_question: string; open: boolean; opens: string; available: boolean;
+  prompt: string; self_check: string[]; text: string; ratings: Record<string, Rating>; critiques: Critique[]; updated_at: string;
 }
+export interface BriefPlan { week: number | null; current: number; open_upto: number; final: boolean }
 export interface Unseen { topic: string; text: string; proposed_at: string; updated_at: string; critiques?: Critique[] }
-export interface Brief { problem: { title: string; text: string; updated_at: string }; layers: BriefLayer[]; unseen: Unseen }
-export interface LayerAdmin { module: string; session: string; status: "none" | "draft" | "approved"; version: number; prompt: string; self_check: string[]; hint: string; approved_by?: string }
-export interface LayerAdminRow { session: string; title: string; hint: string; status: LayerAdmin["status"] }
+export interface Brief {
+  problem: { title: string; text: string; updated_at: string }; plan: BriefPlan; steps: BriefStep[]; unseen: Unseen;
+  framework: { key: string; title: string; source: string };
+}
+export interface StepAdmin {
+  framework: string; step: number; status: "none" | "draft" | "approved"; version: number; prompt: string; self_check: string[];
+  framework_title: string; title: string; key_question: string; guidance: string; approved_by?: string;
+}
+export interface StepFramework {
+  key: string; title: string; source: string; tracks: string[];
+  steps: { step: number; title: string; status: StepAdmin["status"] }[];
+}
 export interface SprintSession {
   module: string; session: string; title: string; date: string; enrolled: number;
-  learn: { case: boolean; started: number; explained: number }; layer: { available: boolean; written: number };
-  gaps: string[]; weaknesses: string[]; debate: string; note: string; error: string | null;
+  learn: { case: boolean; started: number; explained: number };
+  gaps: string[]; debate: string; note: string; error: string | null;
+}
+export interface SprintStep {
+  framework: string; framework_title: string; step: number; title: string; available: boolean; enrolled: number; written: number;
+  weaknesses: string[]; note: string; error: string | null;
 }
 export interface WhatsNew {
   cohort: string | null;
@@ -194,7 +211,9 @@ export interface CaseAdminRow { session: string; title: string; case_title: stri
 
 export type PrepStatus = "none" | "draft" | "approved";
 export interface PrepRow { session: string; module: string; title: string; date: string; time: string; host: string; past: boolean;
-  case: PrepStatus; layer: PrepStatus; check: PrepStatus; after: PrepStatus }
+  case: PrepStatus; check: PrepStatus; after: PrepStatus }
+export interface PrepStep { step: number; opens: string; past: boolean;
+  frameworks: { key: string; framework_title: string; title: string; status: PrepStatus }[] }
 export interface AfterNote { discussed: string[]; open: string[]; recording_url: string }
 export interface AfterAdmin extends AfterNote { module: string; session: string; status: PrepStatus; from?: string; transcripts?: { file: string; title: string }[] }
 export interface Team {
@@ -382,9 +401,9 @@ export interface WeekSession {
   code: string; module: string; module_title: string; title: string;
   starts_at: string; host: string; note: string; webinar_url: string;
   readings: WeekReading[]; transcript_ready: boolean;
-  learn?: LearnStatus; check?: CheckStatus; layer?: LayerStatus; // the sprint steps
+  learn?: LearnStatus; check?: CheckStatus; // the sprint steps
 }
-export interface WeekView { cohort: string | null; sessions: WeekSession[]; dates: { date: string; label: string }[] }
+export interface WeekView { cohort: string | null; sessions: WeekSession[]; dates: { date: string; label: string }[]; brief?: StepStatus | null }
 export interface CohortSession { code: string; date: string; time: string; host: string; webinar_url: string; note: string }
 export interface CohortKeyDate { date: string; label: string; track?: string | null }
 export interface CohortSchedule {
@@ -559,9 +578,9 @@ export const yaxa = {
   weeklyTest: (cohort: string, kind: "sunday" | "friday", to: string) =>
     json<{ sent: number }>(`/weekly/${encodeURIComponent(cohort)}/test`, send("POST", { kind, to })),
   prepare: (cohort: string, allWeeks = false) =>
-    json<{ cohort: string; today: string; sessions: PrepRow[] }>(`/prepare/${encodeURIComponent(cohort)}${allWeeks ? "?all_weeks=true" : ""}`),
+    json<{ cohort: string; today: string; sessions: PrepRow[]; steps: PrepStep[] }>(`/prepare/${encodeURIComponent(cohort)}${allWeeks ? "?all_weeks=true" : ""}`),
   prepareDraft: (module: string, session: string) =>
-    json<{ case: PrepStatus; layer: PrepStatus; check: PrepStatus; errors: string[] }>(`/prepare/${encodeURIComponent(module)}/${encodeURIComponent(session)}/draft`, send("POST")),
+    json<{ case: PrepStatus; check: PrepStatus; errors: string[] }>(`/prepare/${encodeURIComponent(module)}/${encodeURIComponent(session)}/draft`, send("POST")),
   teamSetModule: (code: string, faculty: string[]) => json<{ code: string; faculty: string[] }>(`/team/modules/${encodeURIComponent(code)}`, send("PUT", { faculty })),
   teamLink: (userId: string, name: string) => json<{ faculty: boolean; teaches: string[] }>(`/team/accounts/${encodeURIComponent(userId)}`, send("PUT", { name })),
   moduleDetail: (code: string) => json<ModuleDetail>(`/module/${encodeURIComponent(code)}`),
@@ -603,21 +622,21 @@ export const yaxa = {
   caseUnpublish: (module: string, session: string) => json<CaseAdmin>(`/cases/admin/${encodeURIComponent(module)}/${encodeURIComponent(session)}/unpublish`, send("POST")),
   brief: () => json<Brief>("/brief"),
   briefProblem: (title: string, text: string) => json<Brief["problem"]>("/brief/problem", send("PUT", { title, text })),
-  briefLayer: (module: string, session: string, text: string, ratings: Record<string, Rating>) =>
-    json<BriefLayer>(`/brief/layers/${encodeURIComponent(module)}/${encodeURIComponent(session)}`, send("PUT", { text, ratings })),
-  briefCritique: (module: string, session: string) => json<Critique>(`/brief/layers/${encodeURIComponent(module)}/${encodeURIComponent(session)}/critique`, send("POST")),
+  briefStep: (n: number, text: string, ratings: Record<string, Rating>) =>
+    json<BriefStep>(`/brief/steps/${n}`, send("PUT", { text, ratings })),
+  briefCritique: (n: number) => json<Critique>(`/brief/steps/${n}/critique`, send("POST")),
   briefUnseen: (replace = false) => json<Unseen>("/brief/unseen", send("POST", { replace })),
   briefUnseenText: (text: string) => json<Unseen>("/brief/unseen", send("PUT", { text })),
   briefUnseenCritique: () => json<Critique>("/brief/unseen/critique", send("POST")),
-  layerAdminList: (module: string) => json<LayerAdminRow[]>(`/layers/admin/${encodeURIComponent(module)}`),
-  layerAdminGet: (module: string, session: string) => json<LayerAdmin>(`/layers/admin/${encodeURIComponent(module)}/${encodeURIComponent(session)}`),
-  layerDraft: (module: string, session: string) => json<LayerAdmin>(`/layers/admin/${encodeURIComponent(module)}/${encodeURIComponent(session)}/draft`, send("POST")),
-  layerSave: (module: string, session: string, prompt: string, self_check: string[]) =>
-    json<LayerAdmin>(`/layers/admin/${encodeURIComponent(module)}/${encodeURIComponent(session)}`, send("PUT", { prompt, self_check })),
-  layerApprove: (module: string, session: string) => json<LayerAdmin>(`/layers/admin/${encodeURIComponent(module)}/${encodeURIComponent(session)}/approve`, send("POST")),
-  layerUnpublish: (module: string, session: string) => json<LayerAdmin>(`/layers/admin/${encodeURIComponent(module)}/${encodeURIComponent(session)}/unpublish`, send("POST")),
+  stepAdminList: () => json<StepFramework[]>("/layers/admin"),
+  stepAdminGet: (fw: string, n: number) => json<StepAdmin>(`/layers/admin/${encodeURIComponent(fw)}/${n}`),
+  stepDraft: (fw: string, n: number) => json<StepAdmin>(`/layers/admin/${encodeURIComponent(fw)}/${n}/draft`, send("POST")),
+  stepSave: (fw: string, n: number, prompt: string, self_check: string[]) =>
+    json<StepAdmin>(`/layers/admin/${encodeURIComponent(fw)}/${n}`, send("PUT", { prompt, self_check })),
+  stepApprove: (fw: string, n: number) => json<StepAdmin>(`/layers/admin/${encodeURIComponent(fw)}/${n}/approve`, send("POST")),
+  stepUnpublish: (fw: string, n: number) => json<StepAdmin>(`/layers/admin/${encodeURIComponent(fw)}/${n}/unpublish`, send("POST")),
   sprintBrief: (cohort: string, refresh = false) =>
-    json<{ cohort: string; sessions: SprintSession[] }>(`/sprint/brief?${new URLSearchParams({ cohort, refresh: String(refresh) })}`),
+    json<{ cohort: string; sessions: SprintSession[]; steps: SprintStep[] }>(`/sprint/brief?${new URLSearchParams({ cohort, refresh: String(refresh) })}`),
   whatsNew: () => json<WhatsNew>("/whats-new"),
   whatsNewSeen: (area: "chat" | "discussion") => json<{ ok: boolean }>("/whats-new/seen", send("POST", { area })),
   aiKey: () => json<AiKey>("/me/ai-key"),

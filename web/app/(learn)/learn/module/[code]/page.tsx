@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A module's home: a contents column (every session, with Learn / Apply / Check ticks) beside the
+ * A module's home: a contents column (every session, with Learn / Check ticks) beside the
  * sessions themselves. Each session shows its one next step, its readings, other ways to study it,
  * and its discussion. Readings come from the same library Yaxa answers from, so the list and the
  * tutor agree.
@@ -100,17 +100,16 @@ function ResourceList({ title, items, collapsed = false }: { title: string; item
   );
 }
 
-/** Learn, Apply, Check for a session: ticks for what's done, and the one next step as a button. */
+/** Learn and Check for a session: ticks for what's done, and the one next step as a button. */
 function UnitSteps({ code, u }: { code: string; u: ModuleUnitDetail }) {
-  const has = u.learn?.case || u.layer?.available || u.check?.available;
+  const has = u.learn?.case || u.check?.available;
   if (!has) return null;
-  const step = nextStep({ module: code, code: u.id, learn: u.learn, layer: u.layer, check: u.check });
+  const step = nextStep({ module: code, code: u.id, learn: u.learn, check: u.check });
   const m = encodeURIComponent(code), id = encodeURIComponent(u.id);
   return (
     <>
       <ol className="yx-ticks" aria-label="This session's steps" style={{ marginTop: 12 }}>
         {u.learn?.case && <li className={u.learn.status === "explained" ? "is-done" : ""}><Link href={learnHref(code, u.id, u.learn)}>{u.learn.status === "explained" ? "✓ " : ""}Learn</Link></li>}
-        {u.layer?.available && <li className={u.layer.written ? "is-done" : ""}><Link href={`/learn/brief#${m}-${id}`}>{u.layer.written ? "✓ " : ""}Apply</Link></li>}
         {u.check?.available && <li className={u.check.ready ? "is-done" : ""}><Link href={`/learn/check/${m}/${id}`}>{u.check.ready ? "✓ " : ""}Check</Link></li>}
         <li>Live session</li>
       </ol>
@@ -130,7 +129,6 @@ function UnitSteps({ code, u }: { code: string; u: ModuleUnitDetail }) {
 function tocTicks(u: ModuleUnitDetail): string {
   const t: string[] = [];
   if (u.learn?.case) t.push(u.learn.status === "explained" ? "●" : "○");
-  if (u.layer?.available) t.push(u.layer.written ? "●" : "○");
   if (u.check?.available) t.push(u.check.ready ? "●" : "○");
   return t.join("");
 }
@@ -147,7 +145,7 @@ function Contents({ units }: { units: ModuleUnitDetail[] }) {
               <a href={`#${u.id}`}>
                 <span className="yx-toc-code">{u.id}</span>
                 <span className="yx-toc-title">{u.title}</span>
-                {tocTicks(u) && <span className="yx-toc-ticks" title="Learn, Apply, Check">{tocTicks(u)}</span>}
+                {tocTicks(u) && <span className="yx-toc-ticks" title="Learn, Check">{tocTicks(u)}</span>}
               </a>
             </li>
           ))}

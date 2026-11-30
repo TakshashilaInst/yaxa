@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * "This week" on the learner's home: their cohort's sessions for the next seven days. Each card
- * shows the sprint's steps (Learn, Apply, Check, Saturday), ONE next step as the main button,
- * the live-session link, and the readings folded away. Plus key dates and the private calendar
- * feed. All times are IST.
+ * "This week" on the learner's home: this week's policy-brief step (it runs on its own weekly
+ * steps, not on sessions), then the cohort's sessions for the next seven days. Each session card
+ * shows the sprint's steps (Learn, Check, Saturday), ONE next step as the main button, the
+ * live-session link, and the readings folded away. Plus key dates and the private calendar feed.
+ * All times are IST.
  */
 import Link from "next/link";
 import { useState } from "react";
 
-import { yaxa, type LearnStatus, type WeekSession, type WeekView } from "@/lib/yaxa-api";
+import { yaxa, type LearnStatus, type StepStatus, type WeekSession, type WeekView } from "@/lib/yaxa-api";
 
 const IST = "Asia/Kolkata";
 
@@ -45,15 +46,12 @@ export function learnLabel(learn: LearnStatus): string {
 
 type Step = { label: string; href: string; detail: string };
 
-/** The one thing to do next for a session, in sprint order: Learn, then Apply, then Check. */
-export function nextStep(s: { module: string; code: string; learn?: LearnStatus | null; layer?: WeekSession["layer"]; check?: WeekSession["check"] }): Step | null {
+/** The one thing to do next for a session, in sprint order: Learn, then Check. */
+export function nextStep(s: { module: string; code: string; learn?: LearnStatus | null; check?: WeekSession["check"] }): Step | null {
   const m = encodeURIComponent(s.module), u = encodeURIComponent(s.code);
   if (s.learn?.case && s.learn.status !== "explained") {
     return { label: s.learn.status === "not_started" ? "Start Learn" : "Carry on with Learn", href: learnHref(s.module, s.code, s.learn),
       detail: "About 20 minutes: a real case first, then the idea, then you explain it back." };
-  }
-  if (s.layer?.available && !s.layer.written) {
-    return { label: "Apply it to your brief", href: `/learn/brief#${m}-${u}`, detail: "One paragraph in your own policy brief. Yaxa questions it; you write it." };
   }
   if (s.check?.available && !s.check.ready) {
     return { label: s.check.attempts ? "Retake the check" : "Take the check", href: `/learn/check/${m}/${u}`,
@@ -62,11 +60,10 @@ export function nextStep(s: { module: string; code: string; learn?: LearnStatus 
   return null;
 }
 
-/** Learn, Apply, Check for one session, each ticked when done. */
+/** Learn and Check for one session, each ticked when done. */
 function StepTicks({ s }: { s: WeekSession }) {
   const steps: [string, boolean, string][] = [];
   if (s.learn?.case) steps.push(["Learn", s.learn.status === "explained", learnHref(s.module, s.code, s.learn)]);
-  if (s.layer?.available) steps.push(["Apply", !!s.layer.written, `/learn/brief#${encodeURIComponent(s.module)}-${encodeURIComponent(s.code)}`]);
   if (s.check?.available) steps.push(["Check", !!s.check.ready, `/learn/check/${encodeURIComponent(s.module)}/${encodeURIComponent(s.code)}`]);
   if (!steps.length) return null;
   return (
@@ -94,10 +91,10 @@ function SessionCard({ s }: { s: WeekSession }) {
           <Link className="yx-btn yx-btn-primary" href={step.href}>{step.label} →</Link>
           <p className="yx-muted">{step.detail}</p>
         </div>
-      ) : s.learn?.case || s.layer?.available || s.check?.available ? (
+      ) : s.learn?.case || s.check?.available ? (
         <p className="yx-next-done">You&apos;re ready for Saturday.</p>
       ) : (
-        <p className="yx-steps-later">Learn, Apply and Check appear here once faculty publish them for this session. Until then, do the readings and ask Yaxa.</p>
+        <p className="yx-steps-later">Learn and Check appear here once faculty publish them for this session. Until then, do the readings and ask Yaxa.</p>
       )}
       {s.webinar_url && <a className="yx-btn yx-btn-gold yx-btn-sm" href={s.webinar_url} target="_blank" rel="noreferrer">Join the live session ↗</a>}
       {all > 0 && (
@@ -151,10 +148,42 @@ function CalendarLink() {
   );
 }
 
+/** This week's step of the student's own policy brief (week 2: name the problem; 3-10: one step; then revise). */
+export function BriefThisWeek({ b }: { b: StepStatus }) {
+  let head: string, detail: string, href = "/learn/brief", label = "Open my brief", done = false;
+  if (b.name_problem) {
+    head = "Name the problem for your policy brief";
+    detail = "A policy problem you care about, from your work, your city or the news. You can change it later.";
+    href = "/learn/brief#problem"; label = b.problem_named ? "See my problem" : "Name my problem"; done = b.problem_named;
+  } else if (b.step) {
+    head = `Step ${b.step}: ${b.title}`;
+    detail = b.available ? "Any time this week, in your own words. Yaxa questions your reasoning; it won't write it for you."
+      : "Faculty haven't opened this step's task yet. Earlier steps stay open if you want to revise.";
+    href = `/learn/brief#step-${b.step}`; label = b.written ? "Revise this step" : "Write this step"; done = b.written;
+  } else if (b.final && b.week !== null) {
+    head = "Final week: revise your brief";
+    detail = "Read the whole brief through, tighten it, then try one unseen topic on your own.";
+    href = "/learn/brief#unseen";
+  } else {
+    return null;
+  }
+  return (
+    <div className="yx-card yx-week-session" style={{ marginBottom: 14 }}>
+      <div className="yx-eyebrow">My policy brief{b.week ? ` · week ${b.week}` : ""}{done ? " · done ✓" : ""}</div>
+      <div className="yx-week-title">{head}</div>
+      <div className="yx-next">
+        <Link className={`yx-btn ${done ? "yx-btn-ghost" : "yx-btn-primary"}`} href={href}>{label} →</Link>
+        <p className="yx-muted">{detail}</p>
+      </div>
+    </div>
+  );
+}
+
 export function ThisWeek({ week }: { week: WeekView | null }) {
   if (!week?.cohort) return null;
   return (
     <section className="yx-home-section">
+      {week.brief && <BriefThisWeek b={week.brief} />}
       <h2 className="yx-section-title">Your sessions this week</h2>
       {week.sessions.length ? (
         <div className="yx-grid">

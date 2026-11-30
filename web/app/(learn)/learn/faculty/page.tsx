@@ -10,7 +10,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { FullPageMessage, LearnHeader, Thinking, useMe, firstModule, CountBadge, useWaiting } from "@/features/yaxa/common";
-import { yaxa, type CheckBriefSession, type CohortBrief, type CohortRow, type SprintSession } from "@/lib/yaxa-api";
+import { yaxa, type CheckBriefSession, type CohortBrief, type CohortRow, type SprintSession, type SprintStep } from "@/lib/yaxa-api";
 
 const PERIODS = [
   { days: 7, label: "Last 7 days" },
@@ -103,11 +103,11 @@ function PostDebate({ cohort, session, title, debate }: { cohort: string; sessio
   );
 }
 
-/** The weekly sprint: explain-back, brief-layer patterns and a debate framing for Saturday. Anonymised. */
+/** The weekly sprint: explain-back and a debate framing per session, and this week's brief step. Anonymised. */
 function SprintPrep() {
   const [cohorts, setCohorts] = useState<CohortRow[]>([]);
   const [cohort, setCohort] = useState("");
-  const [data, setData] = useState<{ cohort: string; sessions: SprintSession[] } | null>(null);
+  const [data, setData] = useState<{ cohort: string; sessions: SprintSession[]; steps: SprintStep[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -132,24 +132,32 @@ function SprintPrep() {
         <button className="yx-btn yx-btn-sm yx-btn-ghost" disabled={busy} onClick={() => load(true)}>{busy ? "Reading…" : "Refresh"}</button>
       </div>
       <p className="yx-muted" style={{ margin: "4px 0" }}>
-        Anonymised: patterns across students only, never anyone&apos;s brief. Brief patterns appear once three or more students have written a layer.
+        Anonymised: patterns across students only, never anyone&apos;s brief. Brief patterns appear once three or more students have written this week&apos;s step.
       </p>
       {error && <p className="yx-error">{error}</p>}
       {!shown && !error && <p className="yx-muted">Loading…</p>}
+      {shown?.steps.map((st) => (
+        <div key={st.framework} className="yx-card" style={{ margin: "10px 0" }}>
+          <b>Brief step {st.step} · {st.title}</b> <span className="yx-muted">· {st.framework_title}</span>
+          <p style={{ margin: "4px 0" }}>
+            {st.available ? <>{st.written} of {st.enrolled} wrote this step</>
+              : <>The task isn&apos;t approved yet. <Link href={`/learn/faculty/layers?framework=${st.framework}&step=${st.step}`}>Approve it →</Link></>}
+          </p>
+          {!!st.weaknesses.length && (<><b>Common weaknesses</b><ul style={{ margin: "4px 0 6px" }}>{st.weaknesses.map((g, i) => <li key={i}>{g}</li>)}</ul></>)}
+          {(st.note || st.error) && <p className="yx-muted" style={{ margin: 0 }}>{st.error || st.note}</p>}
+        </div>
+      ))}
       {shown && !shown.sessions.length && (
-        <p className="yx-muted">No sessions with an approved case or brief layer this fortnight.{" "}
-          <Link href="/learn/faculty/cases">Weekly cases →</Link> · <Link href="/learn/faculty/layers">Brief layers →</Link></p>
+        <p className="yx-muted">No sessions with an approved Learn case this fortnight.{" "}
+          <Link href="/learn/faculty/cases">Weekly cases →</Link> · <Link href="/learn/faculty/layers">Brief steps →</Link></p>
       )}
       {shown?.sessions.map((s) => (
         <div key={s.session} className="yx-card" style={{ margin: "10px 0" }}>
           <b>{s.session} · {s.title}</b> <span className="yx-muted">· {s.date}</span>
           <p style={{ margin: "4px 0" }}>
             {s.learn.case && <>{s.learn.explained} of {s.enrolled} explained the idea back ({s.learn.started} started the Learn session)</>}
-            {s.learn.case && s.layer.available && " · "}
-            {s.layer.available && <>{s.layer.written} wrote this brief layer</>}
           </p>
           {!!s.gaps.length && (<><b>Common gaps</b><ul style={{ margin: "4px 0 6px" }}>{s.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>)}
-          {!!s.weaknesses.length && (<><b>Across the brief layers</b><ul style={{ margin: "4px 0 6px" }}>{s.weaknesses.map((g, i) => <li key={i}>{g}</li>)}</ul></>)}
           {s.debate && (
             <div style={{ margin: "4px 0" }}>
               <p style={{ margin: 0 }}><b>Saturday debate:</b> {s.debate}</p>
@@ -227,7 +235,7 @@ export default function CohortBriefPage() {
           {" · "}<Link href="/learn/faculty/announcements">Announcements →</Link>
           {" · "}<Link href="/learn/faculty/schedule">Cohort schedules and join links →</Link>
           {" · "}<Link href="/learn/faculty/team">Faculty team →</Link>
-          {" · "}<Link href="/learn/faculty/checks">Session checks →</Link>{" · "}<Link href="/learn/faculty/cases">Weekly cases →</Link>{" · "}<Link href="/learn/faculty/layers">Brief layers →</Link>
+          {" · "}<Link href="/learn/faculty/checks">Session checks →</Link>{" · "}<Link href="/learn/faculty/cases">Weekly cases →</Link>{" · "}<Link href="/learn/faculty/layers">Brief steps →</Link>
         </p>
         <WebinarPrep />
         <SprintPrep />

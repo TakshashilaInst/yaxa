@@ -16,8 +16,8 @@ const WEEK: { code: string; when: string; title: string; body: string; time?: st
     body: "Yaxa opens with a real case and a question, before it explains anything. You reason about the case, Yaxa fills in the idea from the session's readings, and you finish by explaining the idea back in your own words. Yaxa tells you what you got and what is missing. Look for the Start Learn button on a session; it appears once faculty have prepared that session's case.",
   },
   {
-    code: "02", when: "Wednesday and Thursday", title: "Apply", time: "One paragraph",
-    body: "Each session adds one layer to your own policy brief, on a problem you pick once at the start. You write the layer; Yaxa questions your reasoning and points to evidence, but never writes it for you. Your brief is private: faculty never see it.",
+    code: "02", when: "Wednesday and Thursday", title: "Apply: one step of your brief", time: "A few paragraphs",
+    body: "Through the course you write one policy brief on a problem you choose in week 2. From week 3 to week 10 one step of a policy-analysis framework opens each Sunday: Bardach's eightfold path, or, on the Technology Policy track, Takshashila's framework for governing emerging technologies. The steps run on their own, not tied to the week's sessions, and earlier steps stay open so you can revise. You write each step; Yaxa questions your reasoning and points to evidence, but never writes it for you. Your brief is private: faculty never see it. In the final week you revise the whole brief and try one unseen topic.",
   },
   {
     code: "03", when: "Any time before Saturday", title: "Check", time: "Five questions",
@@ -29,7 +29,7 @@ const WEEK: { code: string; when: string; title: string; body: string; time?: st
   },
   {
     code: "05", when: "Saturday", title: "The live session",
-    body: "Because Yaxa has taken the lecture, the live session is for argument: the hard cases, the debate question, and what your classmates did with the same idea in their own briefs.",
+    body: "Because Yaxa has taken the lecture, the live session is for argument: the hard cases, the debate question, and and what the class found hard in this week's brief step.",
   },
 ];
 
@@ -46,7 +46,7 @@ function HowItWorks() {
         <div className="yx-eyebrow">How a Yaxa week works</div>
         <h1 style={{ margin: "6px 0 12px" }}>Yaxa takes the lecture. Saturday is for conversation.</h1>
         <p className="yx-lede">
-          Each week follows the same rhythm for every session. You do the first three steps in your own time, in short
+          Each week follows the same rhythm. You do the first three steps in your own time, in short
           sittings. Nothing is locked or graded, so you can take them in any order. Home always shows the one thing to do next.
         </p>
 
