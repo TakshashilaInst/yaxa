@@ -64,12 +64,14 @@ function HowItWorks() {
         </ol>
 
         <aside className="yx-aside">
-          <h2>Also on Yaxa, whenever you need them</h2>
+          <h2>Ways to learn, whenever you need them (all on Home)</h2>
           <ul>
             <li><b>Readings</b> for every session, ticked as you open them. Yaxa answers from the same readings and shows you the passage behind every answer.</li>
-            <li><b>Ask Yaxa</b> about any session, or let it question you instead. This is open conversation about the readings, not the Learn case.</li>
-            <li><b>The session discussion</b>, under each session: ask a question, Yaxa drafts an answer and faculty confirm or correct it.</li>
-            <li><b>Cohort chat</b> for your class, and one for your track.</li>
+            <li><b>Understand an idea:</b> Ask Yaxa about anything in your modules, or let it question you; recap a live session once its recording is in.</li>
+            <li><b>Hear different views:</b> ask an AI based on Nitin, Anupam or Pranay&apos;s public writing, or put one question to a panel of two or three of them, who respond to each other.</li>
+            <li><b>Test yourself:</b> the session checks, and practice questions that come back just as you&apos;re about to forget.</li>
+            <li><b>Apply it:</b> your policy brief, and five-day policy simulations where you take a role and Yaxa plays everyone else.</li>
+            <li><b>Ask people:</b> class questions under each session, which faculty confirm or correct, and your cohort chat.</li>
           </ul>
         </aside>
 

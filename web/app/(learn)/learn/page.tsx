@@ -3,7 +3,8 @@
 /**
  * The student's home is "this week". Top to bottom: where they are in the week's rhythm (Learn,
  * Apply = this week's brief step, Check, Saturday), what's new since their last visit, announcements, this week's sessions
- * each with one next step, their modules, and everything else folded under "More ways to study".
+ * each with one next step, "Ways to learn" (every way to study, grouped by what the student wants to do),
+ * their modules, and their past conversations folded under "More".
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +14,7 @@ import { FullPageMessage, LearnHeader, useMe } from "@/features/yaxa/common";
 import { EnrolPicker } from "@/features/yaxa/enrol";
 import { AnnouncementStrip } from "@/features/yaxa/announcements";
 import { ThisWeek } from "@/features/yaxa/week";
+import { WaysToLearn } from "@/features/yaxa/ways";
 import {
   yaxa,
   type ConversationSummary,
@@ -24,6 +26,7 @@ import {
   type WeekView,
   type AnnouncementList,
   type WhatsNew,
+  type FacultyView,
 } from "@/lib/yaxa-api";
 
 function convHref(c: ConversationSummary) {
@@ -190,35 +193,6 @@ function ProgrammeSection({ p, summary }: { p: ProgrammeView; summary: Record<st
   );
 }
 
-// ---------------------------------------------------------------- tools
-function Tools({ cohort }: { cohort?: string | null }) {
-  return (
-    <section style={{ marginTop: 18 }}>
-      <h3 className="yx-group-title">Across your programme</h3>
-      <div className="yx-grid">
-        {cohort && (
-          <Link href="/learn/cohort" className="yx-card yx-carry">
-            <div className="yx-carry-title">{cohort} chat →</div>
-            <p className="yx-muted yx-carry-note">Talk to your classmates: study groups, logistics, a reading you found useful.</p>
-          </Link>
-        )}
-        <Link href="/learn/brief" className="yx-card yx-carry">
-          <div className="yx-carry-title">My policy brief →</div>
-          <p className="yx-muted yx-carry-note">Your own problem, one framework step a week. Private to you; Yaxa questions it, never writes it.</p>
-        </Link>
-        <Link href="/learn/chat/new?scope=programme" className="yx-card yx-carry">
-          <div className="yx-carry-title">Ask across my programme →</div>
-          <p className="yx-muted yx-carry-note">For questions that cut across modules. Yaxa draws on all your modules and the faculty&apos;s writing.</p>
-        </Link>
-        <Link href="/learn/sim" className="yx-card yx-carry">
-          <div className="yx-carry-title">Policy simulations →</div>
-          <p className="yx-muted yx-carry-note">Take a role in a real policy decision over five days. Yaxa plays everyone else.</p>
-        </Link>
-      </div>
-    </section>
-  );
-}
-
 export default function LearnHome() {
   const router = useRouter();
   const { me, error, reload } = useMe();
@@ -230,6 +204,7 @@ export default function LearnHome() {
   const [week, setWeek] = useState<WeekView | null>(null);
   const [news, setNews] = useState<AnnouncementList | null>(null);
   const [fresh2, setFresh2] = useState<WhatsNew | null>(null);
+  const [faculty, setFaculty] = useState<FacultyView[]>([]);
 
   useEffect(() => {
     if (me && !me.onboarded && !me.is_admin) router.replace("/learn/onboarding");
@@ -244,6 +219,7 @@ export default function LearnHome() {
     yaxa.week().then(setWeek).catch(() => {});
     yaxa.announcements().then(setNews).catch(() => {});
     yaxa.whatsNew().then(setFresh2).catch(() => {});
+    yaxa.faculty().then(setFaculty).catch(() => {});
     if (me.is_admin && !me.enrolments.length) yaxa.catalog().then((c) => setAllProgrammes(c.programmes)).catch(() => {});
   }, [me]);
 
@@ -273,6 +249,10 @@ export default function LearnHome() {
           <p className="yx-lede">Open a module below to start. Each week follows the same rhythm: Learn and Check for each session, one step of your policy brief, then the live session.</p>
         )}
 
+        {enrolled && (
+          <WaysToLearn week={week} due={due} faculty={faculty} firstModule={me.allowed_modules[0]} cohort={week?.cohort ?? news?.cohort} />
+        )}
+
         <section className="yx-home-section">
           <h2 className="yx-section-title">Your modules</h2>
           <p style={{ margin: "0 0 10px" }}><Link href="/learn/progress">My course so far →</Link></p>
@@ -287,9 +267,8 @@ export default function LearnHome() {
 
         {enrolled && (
           <details className="yx-fold yx-more">
-            <summary>More ways to study</summary>
+            <summary>More: carry on, past conversations, your account</summary>
             <CarryOn due={due} last={recent[0]} sim={activeSim} />
-            <Tools cohort={week?.cohort ?? news?.cohort} />
             {recent.length > 1 && (
               <section style={{ marginTop: 18 }}>
                 <h3 className="yx-group-title">Your conversations</h3>

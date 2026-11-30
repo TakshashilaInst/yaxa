@@ -2,7 +2,8 @@
 
 /**
  * Faculty panel: two or three faculty personas take one question, respond to
- * each other, and Yaxa sums up. `/learn/panel?module=GCPP-Fundamentals` starts one;
+ * each other, and Yaxa sums up. `/learn/panel` starts one across the student's whole programme;
+ * `/learn/panel?module=GCPP-Fundamentals` focuses it on one module's readings;
  * `/learn/panel?id=<conversation>` reopens a saved panel.
  */
 import Link from "next/link";
@@ -206,10 +207,10 @@ function PanelScreen() {
                     {f.name}
                   </label>
                 ))}
-                <select value={moduleCode} onChange={(e) => setModuleCode(e.target.value)} disabled={busy} title="Ground the panel in a module's readings too">
-                  <option value="">No module readings</option>
+                <select value={moduleCode} onChange={(e) => setModuleCode(e.target.value)} disabled={busy} title="The panel draws on readings from all your modules, or you can focus it on one" aria-label="Readings">
+                  <option value="">All my modules</option>
                   {modules.map((m) => (
-                    <option key={m.code} value={m.code}>{m.code} · {m.title}</option>
+                    <option key={m.code} value={m.code}>Focus: {m.code} · {m.title}</option>
                   ))}
                 </select>
               </div>

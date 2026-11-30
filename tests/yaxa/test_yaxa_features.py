@@ -106,3 +106,34 @@ def test_saved_panel_keeps_its_kind_and_phases() -> None:
 
 def test_json_reply_tolerates_raw_newlines_in_strings() -> None:
     assert parse_json_reply('{"question": "Line one.\nLine two?"}') == {"question": "Line one.\nLine two?"}
+
+
+def test_panel_without_a_module_draws_on_all_my_course_libraries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A programme-wide panel: readings from every library the student's modules use, never the faculty libraries
+    (each panellist already gets their own writing separately)."""
+    import asyncio
+    from types import SimpleNamespace
+
+    calls = {}
+
+    async def fake_across(kbs, query, top_k):
+        calls["across"] = (kbs, top_k)
+        return [{"kb": kbs[0], "title": "t", "text": "x"}]
+
+    async def fake_one(kb, query, top_k, corpus=""):
+        calls["one"] = kb
+        return [{"kb": kb, "title": "t", "text": "x"}]
+
+    monkeypatch.setattr(panel.grounding, "retrieve_across", fake_across)
+    monkeypatch.setattr(panel.grounding, "retrieve", fake_one)
+    cat = catalog.get_catalog()
+    user = store.load_user("asha", display_name="Asha")
+    user.enrolments = [store.Enrolment(programme="GCPP", track="TP")]
+    cu = SimpleNamespace(id="asha", is_admin=False)
+    out = asyncio.run(panel.course_passages(cat, cu, user, None, "Should India cap the fiscal deficit by law?"))
+    kbs, k = calls["across"]
+    faculty_kbs = {f.kb for f in cat.faculty.values() if f.kb}
+    assert kbs and not set(kbs) & faculty_kbs and k == panel.MODULE_PASSAGES and out
+    mod = cat.modules["GCPP-Fundamentals"]
+    asyncio.run(panel.course_passages(cat, cu, user, mod, "q"))
+    assert calls["one"] == mod.kb  # a focused panel keeps to its module

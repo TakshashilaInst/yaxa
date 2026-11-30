@@ -1,7 +1,9 @@
 """Faculty panel: two or three faculty personas take one question, then respond to each other.
 
-Each panellist is grounded in the module's passages plus their own writing,
-and may cite only those. Order: openings, one round of responses, then Yaxa
+Each panellist is grounded in the course readings plus their own writing, and
+may cite only those. By default a panel is programme-wide: the readings come from
+every library the student's modules use. A panel focused on one module keeps to
+that module's library. Order: openings, one round of responses, then Yaxa
 sums up where they agree and differ. Streamed as server-sent events.
 """
 
@@ -16,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from . import grounding, prompting, store
-from .access import _cited_numbers, _me, _public_passage, _require_module, _short, _sse
+from .access import _allowed_modules, _cited_numbers, _me, _public_passage, _require_module, _short, _sse
 from .catalog import Faculty, get_catalog
 from .llm import ModelUnavailable, resolve_for, stream_text
 
@@ -72,6 +74,18 @@ def _passage_block(numbered: list[dict[str, Any]], numbers: list[int], fac: Facu
     return "\n\n".join(out) or "(No passages matched.)"
 
 
+async def course_passages(cat, cu, user, module, question: str) -> list[dict[str, Any]]:
+    """The shared course readings for a panel: the focused module's library, or all the student's course libraries."""
+    if module:
+        return await grounding.retrieve(module.kb, question, MODULE_PASSAGES, corpus=module.title) if module.kb else []
+    kbs: list[str] = []
+    for code in _allowed_modules(cat, cu, user):
+        m = cat.modules.get(code)
+        if m and m.available and m.kb and m.kb not in kbs:
+            kbs.append(m.kb)
+    return await grounding.retrieve_across(kbs, question, MODULE_PASSAGES) if kbs else []
+
+
 class PanelBody(BaseModel):
     question: str
     module: str | None = None
@@ -116,11 +130,11 @@ async def panel(body: PanelBody) -> StreamingResponse:
                 "panel": [{"slug": f.slug, "name": f.name, "label": f.label} for f in panellists],
             },
         )
-        jobs = [grounding.retrieve(module.kb, question, MODULE_PASSAGES, corpus=module.title)] if module and module.kb else []
+        jobs = [course_passages(cat, cu, user, module, question)]
         jobs += [grounding.retrieve(f.kb, question, OWN_PASSAGES, corpus=f"{f.name}'s work") for f in panellists]
         results = await asyncio.gather(*jobs)
-        module_passages = results[0] if module and module.kb else []
-        own = dict(zip([f.slug for f in panellists], results[-len(panellists):], strict=True))
+        module_passages = results[0]
+        own = dict(zip([f.slug for f in panellists], results[1:], strict=True))
         numbered, allowed = allocate(module_passages, own)
         sources = [_public_passage(p, i) for i, p in enumerate(numbered, 1)]
         yield _sse("sources", sources)
@@ -132,7 +146,8 @@ async def panel(body: PanelBody) -> StreamingResponse:
             system = "\n\n".join(
                 [
                     prompting._faculty_block(fac),
-                    prompting._module_block(module, None),
+                    prompting._module_block(module, None) if module else prompting._programme_block(
+                        [cat.modules[c] for c in _allowed_modules(cat, cu, user) if c in cat.modules]),
                     prompting._profile_block(user.profile, user.display_name),
                     prompting.TAKSHASHILA_FRAMING,
                     PANEL_RULES.format(others=others, phase_rules=OPENING_RULES if phase == "opening" else RESPONSE_RULES),

@@ -628,3 +628,16 @@ a.yx-card:hover, a.yx-carry:hover, a.yx-module-link:hover { background: var(--yx
   .yx-table.yx-stack td:first-child { border-bottom: 0; padding-bottom: 2px; }
   .yx-table.yx-stack input, .yx-table.yx-stack select { min-width: 0; }
 }
+
+
+/* Home › Ways to learn: every way to study, grouped by what the student wants to do */
+.yx .yx-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.yx .yx-ways-group .yx-group-title { margin: 0 0 6px; }
+.yx .yx-ways-group ul { list-style: none; margin: 0; padding: 0; }
+.yx .yx-ways-group li { padding: 7px 0; border-top: 1px solid var(--yx-line); }
+.yx .yx-ways-group li:first-child { border-top: 0; }
+.yx .yx-ways-group li p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; }
+.yx .yx-ways-link { color: var(--yx-maroon); font-weight: 600; text-decoration: none; }
+.yx a.yx-ways-link:hover { text-decoration: underline; }
+.yx .yx-ways-link.is-off { color: var(--yx-meta); font-weight: 500; }
+.yx .yx-ways-badge { margin-left: 8px; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--yx-saffron-soft); color: var(--yx-maroon); white-space: nowrap; }

@@ -55,7 +55,7 @@ function ChatScreen() {
   const [caseView, setCaseView] = useState<CaseView | null>(null);
   const [caseMissing, setCaseMissing] = useState(false);
   const [socratic, setSocratic] = useState(search.get("mode") === "socratic" || search.get("learn") === "1"); // "Question me" on the module page
-  const [faculty, setFaculty] = useState<string>("");
+  const [faculty, setFaculty] = useState<string>(search.get("faculty") ?? ""); // ?faculty=<slug> from Home › Ways to learn
   const [facultyList, setFacultyList] = useState<FacultyView[]>([]);
   const [starters, setStarters] = useState<string[]>([]);
   const [topics, setTopics] = useState<string[]>([]);

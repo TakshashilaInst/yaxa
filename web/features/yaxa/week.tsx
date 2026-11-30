@@ -182,7 +182,7 @@ export function BriefThisWeek({ b }: { b: StepStatus }) {
 export function ThisWeek({ week }: { week: WeekView | null }) {
   if (!week?.cohort) return null;
   return (
-    <section className="yx-home-section">
+    <section className="yx-home-section" id="this-week">
       {week.brief && <BriefThisWeek b={week.brief} />}
       <h2 className="yx-section-title">Your sessions this week</h2>
       {week.sessions.length ? (
