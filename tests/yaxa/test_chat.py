@@ -66,44 +66,45 @@ def test_other_track_and_other_cohort_are_403(monkeypatch):
 
 def test_post_read_and_after(monkeypatch):
     as_(monkeypatch, "asha")
-    m1 = say("GCPP45", "Anyone doing the CS12 reading together?")
-    as_(monkeypatch, "ravi")
-    m2 = say("GCPP45", "Yes, Saturday 9?")
-    got = read("GCPP45")
+    m1 = say("GCPP45.DFA", "Anyone doing the CS12 reading together?")
+    as_(monkeypatch, "prof", staff=True)
+    m2 = say("GCPP45.DFA", "Yes, Saturday 9?", "GCPP45")
+    as_(monkeypatch, "asha")
+    got = read("GCPP45.DFA")
     assert [(m["author"], m["text"]) for m in got["messages"]] == [("Asha", "Anyone doing the CS12 reading together?"),
-                                                                  ("Ravi", "Yes, Saturday 9?")]
-    assert got["messages"][1]["mine"] and not got["messages"][0]["mine"] and got["me"] == "ravi"
-    assert [m["id"] for m in read("GCPP45", after=m1["id"])["messages"]] == [m2["id"]]
+                                                                  ("Prof", "Yes, Saturday 9?")]
+    assert got["messages"][0]["mine"] and not got["messages"][1]["mine"] and got["me"] == "asha"
+    assert [m["id"] for m in read("GCPP45.DFA", after=m1["id"])["messages"]] == [m2["id"]]
     as_(monkeypatch, "neha")
     assert read("GCPP46")["messages"] == []
 
 
 def test_edit_window_and_staff_hide(monkeypatch):
     as_(monkeypatch, "asha")
-    m = say("GCPP45", "typo hre")
-    asyncio.run(chat.edit("GCPP45", m["id"], chat.Text(text="typo here")))
-    assert read("GCPP45")["messages"][0]["text"] == "typo here" and read("GCPP45")["messages"][0]["edited"]
+    m = say("GCPP45.DFA", "typo hre")
+    asyncio.run(chat.edit("GCPP45.DFA", m["id"], chat.Text(text="typo here")))
+    assert read("GCPP45.DFA")["messages"][0]["text"] == "typo here" and read("GCPP45.DFA")["messages"][0]["edited"]
     as_(monkeypatch, "ravi")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(chat.edit("GCPP45", m["id"], chat.Text(text="hacked")))
+        asyncio.run(chat.edit("GCPP45.DFA", m["id"], chat.Text(text="hacked")))
     assert e.value.status_code == 403
     as_(monkeypatch, "asha")
     monkeypatch.setattr(community, "EDIT_WINDOW", -1)
     with pytest.raises(HTTPException):
-        asyncio.run(chat.remove("GCPP45", m["id"]))
+        asyncio.run(chat.remove("GCPP45.DFA", m["id"]))
     as_(monkeypatch, "prof", staff=True)
-    asyncio.run(chat.remove("GCPP45", m["id"], "GCPP45"))
+    asyncio.run(chat.remove("GCPP45.DFA", m["id"], "GCPP45"))
     as_(monkeypatch, "asha")
-    assert read("GCPP45")["messages"] == []
+    assert read("GCPP45.DFA")["messages"] == []
 
 
 def test_closed_rate_limit_and_length(monkeypatch):
     as_(monkeypatch, "asha")
     monkeypatch.setattr(chat, "PER_HOUR", 2)
-    say("GCPP45", "one")
-    say("GCPP45", "two")
+    say("GCPP45.DFA", "one")
+    say("GCPP45.DFA", "two")
     with pytest.raises(HTTPException) as e:
-        say("GCPP45", "three")
+        say("GCPP45.DFA", "three")
     assert e.value.status_code == 429
     with pytest.raises(HTTPException) as e:
         say("GCPP45.DFA", "x" * 2001)
@@ -115,3 +116,14 @@ def test_closed_rate_limit_and_length(monkeypatch):
     with pytest.raises(HTTPException) as e:
         say("GCPP45.DFA", "hello")
     assert e.value.status_code == 403
+
+
+def test_cohort_chat_read_only_for_learners(monkeypatch):
+    as_(monkeypatch, "asha")
+    with pytest.raises(HTTPException) as e:
+        say("GCPP45", "hello")
+    assert e.value.status_code == 403 and "board" in e.value.detail
+    assert say("GCPP45.DFA", "hello")["text"] == "hello"
+    assert read("GCPP45")["moved_to_board"] is True and read("GCPP45.DFA")["moved_to_board"] is False
+    as_(monkeypatch, "prof", staff=True)
+    assert say("GCPP45", "welcome", "GCPP45")["text"] == "welcome"

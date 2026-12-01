@@ -10,7 +10,7 @@ calls; board text is never logged or indexed.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import re
 from typing import Literal
 
@@ -18,11 +18,15 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import community, store
+from . import community, discussion, layers, store
+from .access import _allowed_modules
 from .catalog import _read_yaml, get_catalog
 
 router = APIRouter()
 
+IST = timezone(timedelta(hours=5, minutes=30))
+HOME_TOP = 4
+HOME_MAX_AGE_DAYS = 21
 MAX_TITLE = 120
 MAX_BODY = 3000
 MAX_COMMENT = 2000
@@ -166,6 +170,48 @@ async def board(sort: Literal["top", "new"] = "top", category: str = "", track: 
     return {"cohort": code, "closed": bool(v.cohort and v.cohort.closed),
             "posts": [_post_view(p, v, cache) for p in rows],
             "me": _me_view(v.user)}
+
+
+def _today() -> date:
+    return datetime.now(IST).date()
+
+
+def _week_sessions(v: community.Viewer) -> list[tuple[str, str]]:
+    """(module, session) for the cohort's sessions this Sunday to Saturday week, in the viewer's modules."""
+    c = v.require_cohort()
+    start = layers._sunday(_today())
+    first, last = start.isoformat(), (start + timedelta(days=7)).isoformat()
+    cat = get_catalog()
+    out: list[tuple[str, str]] = []
+    for s in sorted(c.sessions, key=lambda s: (s.date, s.time)):
+        if not first <= s.date < last:
+            continue
+        for code in _allowed_modules(cat, v.cu, v.user):
+            m = cat.modules.get(code)
+            if m and any(u.id == s.code for u in m.units):
+                out.append((code, s.code))
+                break
+    return out
+
+
+@router.get("/board/home")
+async def home(cohort: str | None = None) -> dict:
+    v = _open(cohort)
+    code = v.require_cohort().code
+    rows = [p for p in _load(code) if not p.get("hidden")]
+    now = datetime.now(timezone.utc).timestamp()
+    gravity = get_catalog().settings.board_gravity
+    cache: dict = {}
+    pinned = sorted((p for p in rows if p.get("pinned")), key=lambda p: _rank(p, now, gravity), reverse=True)
+    recent = [p for p in rows if not p.get("pinned") and _hours_old(p["created_at"], now) <= HOME_MAX_AGE_DAYS * 24]
+    recent.sort(key=lambda p: _rank(p, now, gravity), reverse=True)
+    week = _week_sessions(v)
+    summary = discussion.week_summary(v, [s for _, s in week])
+    return {"cohort": code,
+            "pinned": [_post_view(p, v, cache) for p in pinned],
+            "top": [_post_view(p, v, cache) for p in recent[:HOME_TOP]],
+            "sessions": {"questions": summary["questions"], "waiting": summary["waiting"],
+                         "links": [{"module": m, "session": s} for m, s in week if summary["by_session"].get(s)]}}
 
 
 @router.put("/board/me")

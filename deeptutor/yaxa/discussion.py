@@ -128,6 +128,21 @@ def _past(session: str, current: str | None) -> list[dict]:
     return out[:20]
 
 
+def week_summary(v: community.Viewer, sessions: list[str]) -> dict:
+    """Visible questions in the viewer's cohort for these session codes. ``waiting`` counts threads with
+    no visible reply from anyone (the Yaxa draft is not a reply). ``by_session`` maps code to question count."""
+    code = v.require_cohort().code
+    questions = waiting = 0
+    by_session: dict[str, int] = {}
+    for session in sessions:
+        live = [t for t in _threads(code, session) if not t.get("hidden")]
+        if live:
+            by_session[session] = len(live)
+        questions += len(live)
+        waiting += sum(1 for t in live if not any(not r.get("hidden") for r in t.get("replies", [])))
+    return {"questions": questions, "waiting": waiting, "by_session": by_session}
+
+
 def _needs_faculty(t: dict) -> bool:
     return not t.get("review") and not any(r.get("staff") for r in t.get("replies", []))
 

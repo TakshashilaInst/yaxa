@@ -350,6 +350,10 @@ def test_hidden_post_vanishes_everywhere(monkeypatch):
             call()
         assert e.value.status_code == 404
     assert cid  # comment on the hidden post is kept in data but unreachable
+    home = asyncio.run(board.home(None))
+    assert [p["id"] for p in home["top"]] == [other] and home["pinned"] == []
+    from deeptutor.yaxa import whats_new
+    assert asyncio.run(whats_new.whats_new())["board_posts"] == 1  # only "Stays"; the hidden post adds nothing
 
 
 def test_profile_line_follows_current_choice(monkeypatch):
@@ -482,3 +486,47 @@ def test_board_image_upload_rate_limited(monkeypatch):
     with pytest.raises(HTTPException) as e:
         upload_image()
     assert e.value.status_code == 429
+
+
+# ------------------------------------------------------------------ home summary
+def test_home_top_four_and_age(monkeypatch):
+    as_(monkeypatch, "asha")
+    ids = []
+    for i in range(6):
+        community._RATE.clear()  # six posts is over the hourly limit; this test is about ranking
+        ids.append(post(title=f"Post {i}")["id"])
+    backdate("GCPP45", ids[0], 22 * 24)
+    as_(monkeypatch, "prof", staff=True)
+    asyncio.run(board.pin(ids[1], board.PinBody(pinned=True), "GCPP45"))
+    as_(monkeypatch, "ravi")
+    h = asyncio.run(board.home(None))
+    assert h["cohort"] == "GCPP45"
+    assert [p["id"] for p in h["pinned"]] == [ids[1]]
+    assert len(h["top"]) == 4
+    assert ids[0] not in [p["id"] for p in h["top"]] and ids[1] not in [p["id"] for p in h["top"]]
+
+
+def test_home_session_line(monkeypatch):
+    from datetime import date
+    from deeptutor.yaxa import discussion
+    monkeypatch.setattr(board, "_today", lambda: date(2027, 1, 6))  # a Wednesday
+    c = schedule.load_cohort("GCPP45")
+    c.sessions = [schedule.Session(code="CS12", date="2027-01-07"), schedule.Session(code="CS13", date="2027-01-20")]
+    schedule.save_cohort(c)
+    as_(monkeypatch, "asha")
+    now = community.now_iso()
+    base = {"author_id": "asha", "author": "Asha", "created_at": now, "hidden": False, "yaxa": {"text": "draft"}}
+    rep = {"id": "r1", "author_id": "ravi", "author": "Ravi", "staff": False, "text": "x", "created_at": now}
+    hidden_rep = dict(rep, id="r2", hidden=True)
+    threads = [dict(base, id="t1", text="a", replies=[rep]), dict(base, id="t2", text="b", replies=[hidden_rep]),
+               dict(base, id="t3", text="c", hidden=True, replies=[])]
+    community.update_json(discussion._path("GCPP45", "CS12"), lambda _: threads)
+    community.update_json(discussion._path("GCPP45", "CS13"), lambda _: [dict(base, id="t4", text="d", replies=[])])
+    s = asyncio.run(board.home(None))["sessions"]
+    assert s["questions"] == 2 and s["waiting"] == 1
+    assert s["links"] == [{"module": "DFA-SSIR", "session": "CS12"}]
+
+
+def test_home_no_sessions_this_week(monkeypatch):
+    as_(monkeypatch, "asha")
+    assert asyncio.run(board.home(None))["sessions"] == {"questions": 0, "waiting": 0, "links": []}

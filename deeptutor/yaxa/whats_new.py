@@ -2,7 +2,8 @@
 faculty reviews on discussion questions they asked, and announcements they haven't opened.
 
 Counts only, for a line on Home ("3 new messages in the cohort chat"). Last visits live in the
-user's ``seen`` map, next to the announcements one: ``chat:<COHORT>`` and ``discussion:<COHORT>``.
+user's ``seen`` map, next to the announcements one: ``chat:<COHORT>``, ``discussion:<COHORT>`` and
+``board:<COHORT>`` (new posts by others, and comments on my posts or replies to my comments).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from .catalog import get_catalog
 
 router = APIRouter()
 
-AREAS = ("chat", "discussion")
+AREAS = ("chat", "discussion", "board")
 
 
 class Seen(BaseModel):
@@ -58,12 +59,33 @@ def _discussion(v: community.Viewer, cohort: str, since: str) -> tuple[int, list
     return n, where
 
 
+def _board(v: community.Viewer, cohort: str, since: str) -> tuple[int, int]:
+    from . import board  # late: board imports the catalog and store
+
+    posts = replies = 0
+    for p in board._load(cohort):
+        if p.get("hidden"):
+            continue
+        if p.get("author_id") != v.uid and p.get("created_at", "") > since:
+            posts += 1
+        visible = board._visible_comments(p)
+        mine = {c["id"] for c in visible if c.get("author_id") == v.uid}
+        for c in visible:
+            if c.get("author_id") == v.uid or c.get("created_at", "") <= since:
+                continue
+            if p.get("author_id") == v.uid or c.get("parent") in mine:
+                replies += 1
+    return posts, replies
+
+
 @router.get("/whats-new")
 async def whats_new() -> dict:
     v = community.viewer(None)
     if not v.cohort:
-        return {"cohort": None, "chat": 0, "discussion": 0, "discussion_where": [], "announcements": 0}
+        return {"cohort": None, "chat": 0, "discussion": 0, "discussion_where": [], "announcements": 0,
+                "board_posts": 0, "board_replies": 0}
     code, seen = v.cohort.code, v.user.seen
+    board_posts, board_replies = _board(v, code, seen.get(f"board:{code}", ""))
     disc, where = _discussion(v, code, seen.get(f"discussion:{code}", ""))
     from .announcements import _all  # late: announcements imports a lot
 
@@ -74,6 +96,8 @@ async def whats_new() -> dict:
         "chat": _chat_count(v, seen.get(f"chat:{code}", "")),
         "discussion": disc,
         "discussion_where": where,
+        "board_posts": board_posts,
+        "board_replies": board_replies,
         "announcements": sum(1 for i in anns if i["created_at"] > ann_seen),
     }
 

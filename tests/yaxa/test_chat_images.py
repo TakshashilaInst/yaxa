@@ -52,31 +52,31 @@ def upload(channel, data, name="a.png"):
 
 def test_upload_then_attach_to_a_message(monkeypatch):
     as_(monkeypatch, "asha")
-    up = upload("GCPP45", picture())
+    up = upload("GCPP45.DFA", picture())
     assert up["image"].endswith(".png")
-    m = asyncio.run(chat.post("GCPP45", chat.Text(text="", image=up["image"]), None))
+    m = asyncio.run(chat.post("GCPP45.DFA", chat.Text(text="", image=up["image"]), None))
     assert m["image"] == up["image"] and m["text"] == ""
-    msgs = asyncio.run(chat.messages("GCPP45", "", None))["messages"]
+    msgs = asyncio.run(chat.messages("GCPP45.DFA", "", None))["messages"]
     assert msgs[-1]["image"] == up["image"]
 
 
 def test_message_needs_text_or_image(monkeypatch):
     as_(monkeypatch, "asha")
     with pytest.raises(HTTPException):
-        asyncio.run(chat.post("GCPP45", chat.Text(text="  "), None))
+        asyncio.run(chat.post("GCPP45.DFA", chat.Text(text="  "), None))
 
 
 def test_attaching_an_unknown_image_is_400(monkeypatch):
     as_(monkeypatch, "asha")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(chat.post("GCPP45", chat.Text(text="hi", image="nope.png"), None))
+        asyncio.run(chat.post("GCPP45.DFA", chat.Text(text="hi", image="nope.png"), None))
     assert e.value.status_code == 400
 
 
 def test_not_an_image_is_400(monkeypatch):
     as_(monkeypatch, "asha")
     with pytest.raises(HTTPException) as e:
-        upload("GCPP45", b"%PDF-1.4 not a picture", "x.png")
+        upload("GCPP45.DFA", b"%PDF-1.4 not a picture", "x.png")
     assert e.value.status_code == 400
 
 
@@ -84,14 +84,14 @@ def test_too_big_is_413(monkeypatch):
     as_(monkeypatch, "asha")
     monkeypatch.setattr(chat, "MAX_IMAGE_BYTES", 100)
     with pytest.raises(HTTPException) as e:
-        upload("GCPP45", picture(size=(200, 200)))
+        upload("GCPP45.DFA", picture(size=(200, 200)))
     assert e.value.status_code == 413
 
 
 def test_camera_details_are_dropped(monkeypatch):
     as_(monkeypatch, "asha")
-    up = upload("GCPP45", picture("JPEG", exif=True), "p.jpg")
-    saved = chat._image_path("GCPP45", up["image"])
+    up = upload("GCPP45.DFA", picture("JPEG", exif=True), "p.jpg")
+    saved = chat._image_path("GCPP45.DFA", up["image"])
     assert b"SecretCamera" not in saved.read_bytes()
 
 
@@ -109,5 +109,5 @@ def test_served_only_to_people_who_see_the_channel(monkeypatch):
 def test_path_tricks_are_404(monkeypatch):
     as_(monkeypatch, "asha")
     with pytest.raises(HTTPException) as e:
-        asyncio.run(chat.image("GCPP45", "../../users/asha.json", None))
+        asyncio.run(chat.image("GCPP45.DFA", "../../users/asha.json", None))
     assert e.value.status_code == 404
