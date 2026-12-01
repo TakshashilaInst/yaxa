@@ -27,6 +27,7 @@ from . import (
     discussion,
     grounding,
     keys,
+    usage,
     layers,
     library_api,
     module_page,
@@ -70,6 +71,7 @@ router.include_router(layers.admin_router)
 router.include_router(brief.router)
 router.include_router(sprint_brief.router)
 router.include_router(keys.router)
+router.include_router(usage.router)
 router.include_router(whats_new.router)
 router.include_router(team.router)
 router.include_router(prepare.router)
@@ -471,7 +473,7 @@ async def export_notes(body: ExportBody) -> Response:
     transcript = "\n\n".join(f"{t.role.upper()}: {t.content}" for t in conv.turns)
     cited = "\n".join(f"- {t}" + (f", p. {p}" if p else "") for t, p in sources) or "(none)"
     try:
-        config = resolve_for(cu.id)
+        config = resolve_for(cu.id, light=True)  # restating the student's own chat as notes: simple
         notes = await complete_text(
             config,
             [

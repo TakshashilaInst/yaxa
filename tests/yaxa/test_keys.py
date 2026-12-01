@@ -22,6 +22,8 @@ def _tmp_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     catalog.get_catalog(fresh=True)
     community._RATE.clear()
     monkeypatch.setattr(llm, "_staff_ids", lambda: {"boss"})
+    # own keys are off for the first cohort (test_usage.py); these tests cover the feature switched on
+    monkeypatch.setattr(catalog.get_catalog().settings, "own_keys", True)
     yield
     catalog.get_catalog(fresh=True)
 
@@ -64,7 +66,7 @@ def test_bad_key_is_not_saved(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(keys.put_key(keys.KeyBody(provider="anthropic", key=SECRET_KEY)))
     assert e.value.status_code == 400 and SECRET_KEY not in str(e.value.detail)
-    assert asyncio.run(keys.get_key()) == {"provider": None}
+    assert asyncio.run(keys.get_key())["provider"] is None
 
 
 def test_unknown_provider_rejected(monkeypatch, key_ok):

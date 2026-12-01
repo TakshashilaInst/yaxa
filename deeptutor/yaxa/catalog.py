@@ -143,8 +143,10 @@ class LibrarySettings(BaseModel):
 class Settings(BaseModel):
     model_mode: str = "shared"
     shared_model: dict[str, str] = Field(default_factory=dict)
+    light_model: str = "claude-haiku-5-5"  # simple, mechanical jobs; anything that speaks for Takshashila stays on shared_model
+    own_keys: bool = False  # students may add their own AI key (off: Takshashila's key serves everyone)
     retrieval_top_k: int = 8
-    daily_turn_limit: int = 150
+    daily_turn_limit: int = 100
     allow_self_enrol: bool = True  # demo: students pick their own programme
     library: LibrarySettings = Field(default_factory=LibrarySettings)
 

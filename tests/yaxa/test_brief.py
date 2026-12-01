@@ -52,7 +52,7 @@ class FakeModel:
 
 @pytest.fixture
 def model(monkeypatch):
-    monkeypatch.setattr(brief, "resolve_for", lambda uid: object())
+    monkeypatch.setattr(brief, "resolve_for", lambda uid, light=False: object())
     fake = FakeModel(json.dumps({"critique": "You name the ministry but not why people accept it [W1].", "topic": "Drone rules for farms"}))
     monkeypatch.setattr(brief, "complete_text", fake)
 

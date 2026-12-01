@@ -283,7 +283,7 @@ export default function LearnHome() {
               </section>
             )}
             <p className="yx-muted" style={{ marginTop: 18 }}>
-              <Link href="/learn/onboarding">Edit your profile</Link>{" · "}<Link href="/learn/account">Your AI key</Link>
+              <Link href="/learn/onboarding">Edit your profile</Link>
             </p>
           </details>
         )}

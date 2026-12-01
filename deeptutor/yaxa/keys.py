@@ -100,12 +100,14 @@ async def complete_text(config, messages, max_tokens=0):  # replaced in tests; l
 @router.get("")
 async def get_key() -> dict[str, Any]:
     cu, _user = _me()
-    return _public(_read(cu.id))
+    return _public(_read(cu.id)) | {"enabled": get_catalog().settings.own_keys}
 
 
 @router.put("")
 async def put_key(body: KeyBody) -> dict[str, Any]:
     cu, user = _me()
+    if not get_catalog().settings.own_keys:
+        raise HTTPException(403, "Yaxa runs on Takshashila's key for this cohort; you don't need your own.")
     provider, key = body.provider.strip().lower(), body.key.strip()
     if provider not in PROVIDERS:
         raise HTTPException(400, "Choose Claude (Anthropic) or OpenAI")

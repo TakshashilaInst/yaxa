@@ -38,6 +38,18 @@ export default function AccountPage() {
   if (meError) return <div className="yx"><FullPageMessage><p className="yx-error">{meError}</p></FullPageMessage></div>;
   if (!me) return <div className="yx"><FullPageMessage><p className="yx-muted">Loading…</p></FullPageMessage></div>;
 
+  if (key && key.enabled === false) return (
+    <div className="yx">
+      <LearnHeader me={me} center={<span className="yx-header-title">Your AI key</span>} />
+      <main className="yx-page" style={{ maxWidth: 680 }}>
+        <h1 style={{ margin: "0 0 6px" }}>You don't need your own key</h1>
+        <p className="yx-lede" style={{ marginTop: 0 }}>
+          Takshashila covers Yaxa's AI use for this cohort. <Link href="/learn">Back to Home</Link>
+        </p>
+      </main>
+    </div>
+  );
+
   return (
     <div className="yx">
       <LearnHeader me={me} center={<span className="yx-header-title">Your AI key</span>} />

@@ -286,7 +286,7 @@ async def propose_unseen(body: UnseenBody) -> dict[str, Any]:
     if (data["unseen"].get("text") or "").strip() and not body.replace:
         raise HTTPException(409, "You've already written on your unseen topic")
     try:
-        config = resolve_for(cu.id)
+        config = resolve_for(cu.id, light=True)  # one-line topic suggestion: simple
     except ModelUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
     track = next((e.track for e in user.enrolments if e.track), None)

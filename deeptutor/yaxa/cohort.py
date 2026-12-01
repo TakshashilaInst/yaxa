@@ -175,7 +175,7 @@ async def summarise(data: dict[str, Any], user_id: str, refresh: bool) -> str:
         )
     )
     summary = await complete_text(
-        resolve_for(user_id),
+        resolve_for(user_id, light=True),  # tallying questions for faculty: simple
         [{"role": "system", "content": BRIEF_PROMPT}, {"role": "user", "content": payload}],
         max_tokens=2500,
     )

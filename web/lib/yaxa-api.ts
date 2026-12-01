@@ -197,7 +197,7 @@ export interface WhatsNew {
   discussion_where: { module: string | null; session: string }[];
   announcements: number;
 }
-export interface AiKey { provider: "anthropic" | "openai" | null; model?: string; hint?: string; set_at?: string }
+export interface AiKey { provider: "anthropic" | "openai" | null; model?: string; hint?: string; set_at?: string; enabled?: boolean }
 
 // ---------- weekly case and Learn session
 export interface LearnStatus { case: boolean; status: "not_started" | "in_progress" | "tried" | "explained"; conversation_id: string | null }
