@@ -148,6 +148,7 @@ class Settings(BaseModel):
     retrieval_top_k: int = 8
     daily_turn_limit: int = 100
     allow_self_enrol: bool = True  # demo: students pick their own programme
+    board_gravity: float = 1.2  # cohort board ranking: how fast older posts sink
     library: LibrarySettings = Field(default_factory=LibrarySettings)
 
 

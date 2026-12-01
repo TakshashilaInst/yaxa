@@ -43,6 +43,7 @@ from . import (
     weekly,
     whats_new,
 )
+from . import board
 from . import chat as cohort_chat  # cohort chat; `chat` below is the Yaxa tutor route
 from .access import (  # noqa: F401  (_cited_numbers is re-exported for tests)
     _allowed_modules,
@@ -85,6 +86,7 @@ router.include_router(schedule.router)
 router.include_router(announcements.router)
 router.include_router(discussion.router)
 router.include_router(cohort_chat.router)
+router.include_router(board.router)
 router.include_router(library_api.router)
 router.include_router(sim_api.router)
 

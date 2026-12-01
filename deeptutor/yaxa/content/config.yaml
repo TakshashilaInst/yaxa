@@ -20,3 +20,4 @@ own_keys: false
 retrieval_top_k: 8          # passages retrieved from each knowledge base per question
 daily_turn_limit: 100       # model calls per person per day, across all features; protects the shared key
 allow_self_enrol: true     # demo only: students pick their own programme at onboarding
+board_gravity: 1.2         # cohort board ranking: score = (votes + 1) / (age_hours + 2) ** gravity; higher sinks old posts faster

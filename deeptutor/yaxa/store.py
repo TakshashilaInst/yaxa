@@ -55,6 +55,8 @@ class YaxaUser(BaseModel):
     enrolments: list[Enrolment] = Field(default_factory=list)
     calendar_token: str = ""  # private calendar feed address; reset makes the old one dead
     seen: dict[str, str] = Field(default_factory=dict)  # cohort -> when they last opened its announcements
+    board_profile: bool = False  # show my field and role on my cohort board posts
+    board_asked: bool = False  # have we asked about that yet
     turns_today: int = 0
     turns_day: str = ""
 
