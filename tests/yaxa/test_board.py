@@ -579,3 +579,73 @@ def test_week_digest_top_three_counts_only():
     assert d["posts"] == 4
     assert [t["title"] for t in d["top"]] == ["T p3", "T p1", "T p2"]
     assert d["top"][0]["votes"] == 3 and "x" not in json.dumps(d)
+
+
+# ------------------------------------------------------------------ final-review fixes
+def test_staff_can_moderate_closed_cohort(monkeypatch):
+    as_(monkeypatch, "asha")
+    ids = [post(title=f"Post {i}")["id"] for i in range(2)]
+    as_(monkeypatch, "ravi")
+    cid = comment(ids[0])["id"]
+    schedule.save_cohort(Cohort(code="GCPP45", programme="GCPP", closed=True))
+    as_(monkeypatch, "asha")
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.delete_post(ids[1], None))  # learners stay blocked on a closed board
+    assert e.value.status_code == 403
+    as_(monkeypatch, "prof", staff=True)
+    asyncio.run(board.pin(ids[0], board.PinBody(pinned=True), "GCPP45"))
+    asyncio.run(board.delete_comment(ids[0], cid, "GCPP45"))
+    asyncio.run(board.delete_post(ids[1], "GCPP45"))
+    got = listing("GCPP45")["posts"]
+    assert [p["id"] for p in got] == [ids[0]] and got[0]["pinned"] and got[0]["comments"] == 0
+    with pytest.raises(HTTPException) as e:
+        post(title="Staff still can't post", cohort="GCPP45")
+    assert e.value.status_code == 403
+
+
+def test_get_post_reports_closed(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    assert asyncio.run(board.get_post(pid))["closed"] is False
+    schedule.save_cohort(Cohort(code="GCPP45", programme="GCPP", closed=True))
+    assert asyncio.run(board.get_post(pid))["closed"] is True
+
+
+def test_title_whitespace_collapsed(monkeypatch):
+    as_(monkeypatch, "asha")
+    p = post(title="  Fifteenth\n\nFC   grants\tare conditional ")
+    assert p["title"] == "Fifteenth FC grants are conditional"
+    got = asyncio.run(board.edit_post(p["id"], board.EditPost(title="New\r\n  title  here"), None))
+    assert got["title"] == "New title here"
+    assert board._load("GCPP45")[0]["title"] == "New title here"
+
+
+def test_hidden_post_image_404_for_learners(monkeypatch):
+    as_(monkeypatch, "asha")
+    name = upload_image()["image"]
+    pid = asyncio.run(board.create(board.NewPost(category="show", title="A chart", image=name), None))["id"]
+    as_(monkeypatch, "prof", staff=True)
+    asyncio.run(board.delete_post(pid, "GCPP45"))
+    assert asyncio.run(board.image(name, "GCPP45")).path  # staff still see it
+    for uid in ("asha", "ravi"):
+        as_(monkeypatch, uid)
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(board.image(name, None))
+        assert e.value.status_code == 404
+
+
+def test_category_copy_matches_spec():
+    cats = {c["code"]: c for c in asyncio.run(board.list_categories())}
+    assert cats["help"]["label"] == "Offer help" and "GST" in cats["help"]["hint"]
+    assert cats["show"]["label"] == "Show & Tell"
+    assert cats["til"]["label"] == "TIL" and cats["til"]["hint"] == "Something you learned this week"
+    assert cats["ask"]["hint"].endswith(
+        "For a question about a session's readings, ask on the session page, where Yaxa and faculty answer.")
+
+
+def test_week_digest_top_carries_post_id():
+    # the Prepare page links each top post to its page, so the id travels with the title (never voter ids)
+    _raw("GCPP45", [_row("p1", 5, votes=["x"]), _row("p2", 6)])
+    d = board.week_digest("GCPP45")
+    assert [t["id"] for t in d["top"]] == ["p1", "p2"]
+    assert set(d["top"][0]) == {"id", "title", "author", "category", "votes"}

@@ -86,6 +86,11 @@ def _load(cohort: str) -> list[dict]:
     return data if isinstance(data, list) else []
 
 
+def _one_line(title: str) -> str:
+    # a title is one line: newlines, tabs and runs of spaces become single spaces
+    return " ".join((title or "").split())
+
+
 def _hours_old(iso: str, now: float) -> float:
     try:
         return max(0.0, (now - datetime.fromisoformat(iso).timestamp()) / 3600)
@@ -129,8 +134,8 @@ def week_digest(cohort: str, now: float | None = None) -> dict:
     week = [p for p in rows if _hours_old(p["created_at"], now) <= 7 * 24]
     week.sort(key=lambda p: p["created_at"], reverse=True)  # newer first, so the stable sort keeps it on ties
     week.sort(key=lambda p: len(p.get("votes", [])), reverse=True)
-    top = [{"title": p["title"], "author": p["author"], "category": p["category"], "votes": len(p.get("votes", []))}
-           for p in week[:3]]
+    top = [{"id": p["id"], "title": p["title"], "author": p["author"], "category": p["category"],
+            "votes": len(p.get("votes", []))} for p in week[:3]]
     unanswered = [
         {"id": p["id"], "title": p["title"], "author": p["author"]}
         for p in rows
@@ -152,11 +157,12 @@ def _post_view(p: dict, v: community.Viewer, cache: dict | None = None) -> dict:
     }
 
 
-def _open(cohort: str | None, *, write: bool = False) -> community.Viewer:
-    # learners always get their own cohort; staff get the one they name
+def _open(cohort: str | None, *, write: bool = False, moderate: bool = False) -> community.Viewer:
+    # learners always get their own cohort; staff get the one they name.
+    # ``moderate`` marks hide and pin: staff may still do those on a closed cohort's board
     v = community.viewer(cohort)
     c = v.require_cohort()
-    if write and c.closed:
+    if write and c.closed and not (moderate and v.staff):
         raise HTTPException(403, f"{c.code} is closed; its board is read-only")
     return v
 
@@ -252,7 +258,7 @@ async def create(body: NewPost, cohort: str | None = None) -> dict:
     v = _open(cohort, write=True)
     if body.category not in {c["code"] for c in categories()}:
         raise HTTPException(400, "Pick a category for your post")
-    title = community.clean_text(body.title, MAX_TITLE, "title")
+    title = community.clean_text(_one_line(body.title), MAX_TITLE, "title")
     text = community.clean_text(body.body, MAX_BODY) if body.body.strip() else ""
     code = v.require_cohort().code
     if body.image and not (_IMAGE_NAME.match(body.image) and _image_path(code, body.image).is_file()):
@@ -289,9 +295,16 @@ async def image(name: str, cohort: str | None = None) -> FileResponse:
     if not _IMAGE_NAME.match(name):
         raise HTTPException(404, "No such image")
     v = _open(cohort)
-    path = _image_path(v.require_cohort().code, name)
+    code = v.require_cohort().code
+    path = _image_path(code, name)
     if not path.is_file():
         raise HTTPException(404, "No such image")
+    if not v.staff:
+        # an image only shows with a visible post; one whose posts are all hidden is gone for learners.
+        # An image uploaded but not yet attached to any post stays readable, so the post form can preview it.
+        posts = [p for p in _load(code) if p.get("image") == name]
+        if posts and all(p.get("hidden") for p in posts):
+            raise HTTPException(404, "No such image")
     return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
 
@@ -352,7 +365,7 @@ async def get_post(pid: str, cohort: str | None = None) -> dict:
                 "id": c["id"], "parent": c.get("parent"), "author": c["author"], "track": c.get("track"),
                 "staff": bool(c.get("staff")), "profile_line": _profile_line(c["author_id"], cache),
                 "text": c["text"], "created_at": c["created_at"], "mine": c["author_id"] == v.uid})
-    return {**_post_view(p, v, cache), "thread": thread}
+    return {**_post_view(p, v, cache), "closed": bool(v.cohort and v.cohort.closed), "thread": thread}
 
 
 @router.post("/board/{pid}/comments")
@@ -386,7 +399,7 @@ async def add_comment(pid: str, body: NewComment, cohort: str | None = None) -> 
 @router.patch("/board/{pid}")
 async def edit_post(pid: str, body: EditPost, cohort: str | None = None) -> dict:
     v = _open(cohort, write=True)
-    title = community.clean_text(body.title, MAX_TITLE, "title")
+    title = community.clean_text(_one_line(body.title), MAX_TITLE, "title")
     text = community.clean_text(body.body, MAX_BODY) if body.body.strip() else ""
     out: dict = {}
 
@@ -407,7 +420,7 @@ async def edit_post(pid: str, body: EditPost, cohort: str | None = None) -> dict
 
 @router.delete("/board/{pid}")
 async def delete_post(pid: str, cohort: str | None = None) -> dict:
-    v = _open(cohort, write=True)
+    v = _open(cohort, write=True, moderate=True)
 
     def apply(rows):
         rows = rows or []
@@ -445,7 +458,7 @@ async def edit_comment(pid: str, cid: str, body: EditComment, cohort: str | None
 
 @router.delete("/board/{pid}/comments/{cid}")
 async def delete_comment(pid: str, cid: str, cohort: str | None = None) -> dict:
-    v = _open(cohort, write=True)
+    v = _open(cohort, write=True, moderate=True)
 
     def apply(rows):
         rows = rows or []
@@ -464,7 +477,7 @@ async def delete_comment(pid: str, cid: str, cohort: str | None = None) -> dict:
 
 @router.post("/board/{pid}/pin")
 async def pin(pid: str, body: PinBody, cohort: str | None = None) -> dict:
-    v = _open(cohort, write=True)
+    v = _open(cohort, write=True, moderate=True)
     if not v.staff:
         raise HTTPException(403, "Only staff can pin posts")
 

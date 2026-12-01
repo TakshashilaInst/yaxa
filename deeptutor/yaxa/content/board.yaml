@@ -4,11 +4,11 @@ categories:
     label: Ask
     hint: "Ask the cohort something you are stuck on or curious about. For a question about a session's readings, ask on the session page, where Yaxa and faculty answer."
   - code: show
-    label: Show
+    label: Show & Tell
     hint: Share something you wrote, built or analysed, and say what feedback you want.
   - code: til
-    label: Today I learned
-    hint: One thing you learned that others in the cohort may not know yet.
+    label: TIL
+    hint: Something you learned this week
   - code: resource
     label: Resource
     hint: A reading, dataset, talk or tool worth the cohort's time. Say why in a line or two.
@@ -16,8 +16,8 @@ categories:
     label: From the field
     hint: Something you saw at work or in the news that connects to what you are studying.
   - code: help
-    label: Help wanted
-    hint: Look for a collaborator, a reviewer or an introduction.
+    label: Offer help
+    hint: 'Offer what you know, like "I know GST well, ask me."'
   - code: meetup
     label: Meetup
     hint: Organise a call or a get-together. Do not post phone numbers or addresses here.

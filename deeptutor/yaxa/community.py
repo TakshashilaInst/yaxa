@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import fcntl
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -23,8 +24,6 @@ import secrets
 import threading
 import time
 from typing import Any
-
-from io import BytesIO
 
 from fastapi import HTTPException
 from PIL import Image, ImageOps, UnidentifiedImageError
