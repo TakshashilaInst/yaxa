@@ -12,12 +12,10 @@ read-only. Stored in ``<data>/yaxa/chat/<CHANNEL>.jsonl`` and images in
 
 from __future__ import annotations
 
-from io import BytesIO
 import re
 
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 
 from . import community
@@ -30,11 +28,8 @@ PER_HOUR = 30
 PAGE = 200
 
 
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
-MAX_PIXELS = 40_000_000  # refuse decompression bombs before decoding
-MAX_SIDE = 2000  # larger photos are scaled down
+MAX_IMAGE_BYTES = community.MAX_IMAGE_BYTES  # kept here so tests and callers can still tune chat alone
 IMAGES_PER_HOUR = 20
-FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 _IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]{6,64}\.(jpg|png|webp)$")
 
 
@@ -156,26 +151,11 @@ async def upload_image(channel: str, file: UploadFile, cohort: str | None = None
         raise HTTPException(413, "That image is over 5 MB. Try a smaller one or a screenshot.")
     if not community.rate_ok(v.uid, "chat-image", IMAGES_PER_HOUR):
         raise HTTPException(429, "You've shared a lot of images this hour. Try again a little later.")
-    try:
-        with Image.open(BytesIO(data)) as probe:
-            fmt = probe.format or ""
-            if probe.width * probe.height > MAX_PIXELS:
-                raise HTTPException(400, "That image is too large to show")
-        if fmt not in FORMATS:
-            raise HTTPException(400, "Share a JPEG, PNG or WebP image")
-        with Image.open(BytesIO(data)) as img:
-            img = ImageOps.exif_transpose(img)  # keep the photo upright once orientation data is gone
-            img.thumbnail((MAX_SIDE, MAX_SIDE))
-            if fmt == "JPEG" and img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
-            out = BytesIO()
-            img.save(out, fmt)  # a fresh encode: no EXIF, GPS or other metadata carried over
-    except (UnidentifiedImageError, OSError, ValueError):
-        raise HTTPException(400, "That file isn't an image Yaxa can read") from None
-    name = f"{community.new_id()}.{FORMATS[fmt]}"
+    encoded, ext = community.encode_image(data)
+    name = f"{community.new_id()}.{ext}"
     path = _image_path(channel, name)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(out.getvalue())
+    path.write_bytes(encoded)
     return {"image": name}
 
 

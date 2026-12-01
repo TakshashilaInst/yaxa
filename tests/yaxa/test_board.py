@@ -8,8 +8,12 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from io import BytesIO
+
 from fastapi import HTTPException
+from PIL import Image
 import pytest
+from starlette.datastructures import UploadFile
 
 from deeptutor.yaxa import board, catalog, community, schedule, store
 from deeptutor.yaxa.schedule import Cohort
@@ -421,3 +425,60 @@ def test_listing_reads_each_author_once(monkeypatch):
     monkeypatch.setattr(store, "load_user", lambda uid, *a, **k: (calls.append(uid), real(uid, *a, **k))[1])
     listing()
     assert calls.count("asha") == 1
+
+
+# ------------------------------------------------------------------ images
+def png_upload() -> UploadFile:
+    buf = BytesIO()
+    Image.new("RGB", (40, 30), "red").save(buf, "PNG")
+    buf.seek(0)
+    return UploadFile(file=buf, filename="p.png")
+
+
+def upload_image(cohort=None):
+    return asyncio.run(board.upload_image(png_upload(), cohort))
+
+
+def test_board_image_roundtrip(monkeypatch):
+    as_(monkeypatch, "asha")
+    name = upload_image()["image"]
+    assert name.endswith(".png")
+    p = asyncio.run(board.create(board.NewPost(category="show", title="A chart", image=name), None))
+    assert p["image"] == name
+    as_(monkeypatch, "ravi")
+    assert listing()["posts"][0]["image"] == name
+    res = asyncio.run(board.image(name, None))
+    assert Path(res.path).read_bytes()[:4] == b"\x89PNG"
+
+
+def test_board_image_other_cohort_404(monkeypatch):
+    as_(monkeypatch, "asha")
+    name = upload_image()["image"]
+    as_(monkeypatch, "neha")
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.image(name, "GCPP45"))  # a learner's cohort argument is ignored
+    assert e.value.status_code == 404
+
+
+def test_post_with_unknown_image_rejected(monkeypatch):
+    as_(monkeypatch, "asha")
+    for bad in ("abcdef123456.png", "../../etc/passwd", "x"):
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(board.create(board.NewPost(category="show", title="T", image=bad), None))
+        assert e.value.status_code == 400
+
+
+def test_board_image_name_must_be_strict(monkeypatch):
+    as_(monkeypatch, "asha")
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.image("..%2Fx.png", None))
+    assert e.value.status_code == 404
+
+
+def test_board_image_upload_rate_limited(monkeypatch):
+    as_(monkeypatch, "asha")
+    for _ in range(10):
+        upload_image()
+    with pytest.raises(HTTPException) as e:
+        upload_image()
+    assert e.value.status_code == 429

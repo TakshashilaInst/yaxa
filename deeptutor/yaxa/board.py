@@ -11,9 +11,11 @@ calls; board text is never logged or indexed.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import community, store
@@ -28,12 +30,15 @@ POSTS_PER_HOUR = 5
 COMMENTS_PER_HOUR = 30
 EDIT_WINDOW = 900  # seconds an author may edit or delete their own post or comment
 MAX_PINS = 2
+IMAGES_PER_HOUR = 10
+_IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]{6,64}\.(jpg|png|webp)$")
 
 
 class NewPost(BaseModel):
     category: str
     title: str
     body: str = ""
+    image: str = ""
 
 
 class EditPost(BaseModel):
@@ -65,6 +70,10 @@ def categories() -> list[dict]:
 
 def _path(code: str):
     return community.root("board", f"{code}.json")
+
+
+def _image_path(cohort: str, name: str):
+    return community.root("board-files", cohort) / name
 
 
 def _load(cohort: str) -> list[dict]:
@@ -175,14 +184,45 @@ async def create(body: NewPost, cohort: str | None = None) -> dict:
         raise HTTPException(400, "Pick a category for your post")
     title = community.clean_text(body.title, MAX_TITLE, "title")
     text = community.clean_text(body.body, MAX_BODY) if body.body.strip() else ""
+    code = v.require_cohort().code
+    if body.image and not (_IMAGE_NAME.match(body.image) and _image_path(code, body.image).is_file()):
+        raise HTTPException(400, "That image isn't available. Upload it again.")
     if not community.rate_ok(v.uid, "board-post", POSTS_PER_HOUR):
         raise HTTPException(429, "You've posted a lot this hour. Try again a little later.")
-    post = {"id": community.new_id(), "category": body.category, "title": title, "body": text, "image": "",
+    post = {"id": community.new_id(), "category": body.category, "title": title, "body": text, "image": body.image,
             "author_id": v.uid, "author": v.name, "track": v.track, "staff": v.staff,
             "created_at": community.now_iso(), "edited_at": None, "votes": [], "pinned": False,
             "hidden": False, "comments": []}
     community.update_json(_path(v.require_cohort().code), lambda rows: (rows or []) + [post])
     return _post_view(post, v, {})
+
+
+@router.post("/board/image")
+async def upload_image(file: UploadFile, cohort: str | None = None) -> dict:
+    """Store one image for a post in this cohort's board; the post itself is created separately."""
+    v = _open(cohort, write=True)
+    data = await file.read(community.MAX_IMAGE_BYTES + 1)
+    if len(data) > community.MAX_IMAGE_BYTES:
+        raise HTTPException(413, "That image is over 5 MB. Try a smaller one or a screenshot.")
+    if not community.rate_ok(v.uid, "board-image", IMAGES_PER_HOUR):
+        raise HTTPException(429, "You've shared a lot of images this hour. Try again a little later.")
+    encoded, ext = community.encode_image(data)
+    name = f"{community.new_id()}.{ext}"
+    path = _image_path(v.require_cohort().code, name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(encoded)
+    return {"image": name}
+
+
+@router.get("/board/image/{name}")
+async def image(name: str, cohort: str | None = None) -> FileResponse:
+    if not _IMAGE_NAME.match(name):
+        raise HTTPException(404, "No such image")
+    v = _open(cohort)
+    path = _image_path(v.require_cohort().code, name)
+    if not path.is_file():
+        raise HTTPException(404, "No such image")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/board/{pid}/vote")

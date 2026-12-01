@@ -24,7 +24,10 @@ import threading
 import time
 from typing import Any
 
+from io import BytesIO
+
 from fastapi import HTTPException
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from . import store
 from .access import _me, _privileged
@@ -169,3 +172,36 @@ def clean_text(text: str, limit: int, what: str = "message") -> str:
     if len(text) > limit:
         raise HTTPException(400, f"That {what} is too long (limit {limit} characters)")
     return text
+
+
+# ------------------------------------------------------------------ images
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_PIXELS = 40_000_000  # refuse decompression bombs before decoding
+MAX_SIDE = 2000  # larger photos are scaled down
+FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+
+def encode_image(data: bytes) -> tuple[bytes, str]:
+    """Check an upload is a JPEG, PNG or WebP and re-encode it; returns (bytes, file extension).
+
+    A fresh encode proves it is an image and drops EXIF, GPS and other metadata.
+    """
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "That image is over 5 MB. Try a smaller one or a screenshot.")
+    try:
+        with Image.open(BytesIO(data)) as probe:
+            fmt = probe.format or ""
+            if probe.width * probe.height > MAX_PIXELS:
+                raise HTTPException(400, "That image is too large to show")
+        if fmt not in FORMATS:
+            raise HTTPException(400, "Share a JPEG, PNG or WebP image")
+        with Image.open(BytesIO(data)) as img:
+            img = ImageOps.exif_transpose(img)  # keep the photo upright once orientation data is gone
+            img.thumbnail((MAX_SIDE, MAX_SIDE))
+            if fmt == "JPEG" and img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            out = BytesIO()
+            img.save(out, fmt)
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(400, "That file isn't an image Yaxa can read") from None
+    return out.getvalue(), FORMATS[fmt]
