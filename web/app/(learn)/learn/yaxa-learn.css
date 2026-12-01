@@ -641,3 +641,85 @@ a.yx-card:hover, a.yx-carry:hover, a.yx-module-link:hover { background: var(--yx
 .yx a.yx-ways-link:hover { text-decoration: underline; }
 .yx .yx-ways-link.is-off { color: var(--yx-meta); font-weight: 500; }
 .yx .yx-ways-badge { margin-left: 8px; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--yx-saffron-soft); color: var(--yx-maroon); white-space: nowrap; }
+
+/* cohort board: list rows (board, Home panel), post page and thread, post form, chat banner.
+   Tokens only, and every row wraps, so it holds at 360 px without sideways scroll. */
+.yx .yx-board-page { max-width: 820px; }
+.yx .yx-board-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.yx .yx-board-head h1 { margin: 10px 0 4px; }
+.yx .yx-board-head .yx-section-title { margin: 0; }
+.yx .yx-board-cohort { font-weight: 300; }
+.yx .yx-board-lede { margin: 4px 0 10px; font-size: 15px; }
+.yx .yx-board-picker { display: inline-flex; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.yx .yx-board-filters { display: grid; gap: 8px; margin: 14px 0 10px; }
+.yx .yx-board-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.yx .yx-board-list { list-style: none; margin: 0; padding: 0; }
+.yx .yx-board-list.yx-card { padding: 4px 16px; }
+.yx .yx-board-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--yx-line); min-width: 0; }
+.yx .yx-board-list > .yx-board-row:first-child, .yx .yx-board-row.is-head { border-top: 0; }
+.yx .yx-board-row.is-head { padding: 0; }
+.yx .yx-board-main { flex: 1; min-width: 0; }
+.yx .yx-board-titleline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; }
+.yx .yx-board-title { color: var(--yx-ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.yx a.yx-board-title:hover { color: var(--yx-maroon); text-decoration: underline; }
+.yx .yx-board-meta { margin-top: 2px; font-size: 13.5px; color: var(--yx-muted); overflow-wrap: anywhere; }
+.yx .yx-board-meta a { color: var(--yx-muted); }
+.yx .yx-board-author { color: var(--yx-ink); font-weight: 600; }
+.yx .yx-board-cat, .yx .yx-board-pin, .yx .yx-board-track {
+  display: inline-block; font-size: 12px; line-height: 1.5; padding: 0 8px; border-radius: 10px; white-space: nowrap;
+}
+.yx .yx-board-cat { background: var(--yx-surface-2); color: var(--yx-maroon); border: 1px solid var(--yx-line); }
+.yx .yx-board-cat.is-ask { background: var(--yx-saffron-soft); }
+.yx .yx-board-pin { background: var(--yx-maroon); color: #fff; }
+.yx .yx-board-track { background: var(--yx-wine-soft); color: var(--yx-maroon); }
+.yx .yx-board-vote {
+  flex: none; display: inline-flex; flex-direction: column; align-items: center; min-width: 40px; min-height: 44px;
+  padding: 4px 6px; border: 1px solid var(--yx-line); border-radius: 8px; background: var(--yx-surface);
+  color: var(--yx-muted); font-size: 13px; line-height: 1.2;
+}
+.yx button.yx-board-vote:hover { border-color: var(--yx-maroon); color: var(--yx-maroon); }
+.yx .yx-board-vote.is-on { background: var(--yx-wine-soft); border-color: var(--yx-maroon); color: var(--yx-maroon); font-weight: 600; }
+.yx .yx-board-vote.is-static { border-color: transparent; background: transparent; }
+.yx .yx-board-empty { margin: 16px 0; }
+.yx .yx-board-seeall { margin: 10px 0 0; font-size: 15px; }
+.yx .yx-board-sessions { margin: 8px 0 0; font-size: 15px; }
+.yx .yx-board-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.yx .yx-board-small { font-size: 13.5px; }
+/* post form and edit form */
+.yx .yx-board-form { display: grid; gap: 12px; margin: 12px 0 18px; }
+.yx .yx-board-form-title { font-size: 20px; font-weight: 500; margin: 0; }
+.yx .yx-board-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; }
+.yx .yx-board-fieldset legend { padding: 0; margin-bottom: 6px; }
+.yx .yx-board-hint { margin: 0; font-size: 14px; }
+.yx .yx-board-field { display: grid; gap: 4px; min-width: 0; }
+.yx .yx-board-field input, .yx .yx-board-field textarea {
+  font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--yx-line); border-radius: 8px;
+  background: var(--yx-surface); color: var(--yx-ink);
+}
+.yx .yx-board-count { justify-self: end; font-size: 12px; }
+.yx .yx-board-attached { display: inline-flex; align-items: center; gap: 10px; }
+.yx .yx-board-attached img { max-height: 72px; max-width: 120px; border-radius: 6px; border: 1px solid var(--yx-line); }
+.yx .yx-board-optin { border-left: 2px solid var(--yx-saffron); background: var(--yx-surface-2); padding: 8px 12px; display: grid; gap: 6px; }
+.yx .yx-board-optin p { margin: 0; }
+/* post page and its thread */
+.yx .yx-board-post { margin-top: 12px; }
+.yx .yx-board-post-title { font-size: 24px; margin: 6px 0 2px; overflow-wrap: anywhere; }
+.yx .yx-board-body { margin-top: 10px; }
+.yx .yx-board-image { display: inline-block; margin-top: 10px; max-width: 100%; }
+.yx .yx-board-image img { display: block; max-width: 100%; max-height: 480px; height: auto; border-radius: 8px; border: 1px solid var(--yx-line); }
+.yx .yx-board-tools { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--yx-line); }
+.yx .yx-board-thread { margin-top: 22px; display: grid; gap: 12px; }
+.yx .yx-board-thread-title { font-size: 18px; font-weight: 500; margin: 0; }
+.yx .yx-board-compose textarea { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--yx-line); border-radius: 8px; background: var(--yx-surface); color: var(--yx-ink); }
+.yx .yx-board-comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.yx .yx-board-comment { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--yx-line); min-width: 0; }
+.yx .yx-board-replies { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--yx-line); display: grid; gap: 2px; }
+.yx .yx-board-replies .yx-board-comment { border-top: 0; padding: 6px 0; }
+/* cohort chat: the line that points the cohort channel to the board */
+.yx .yx-board-banner { margin: 0 0 10px; padding: 8px 12px; border-left: 2px solid var(--yx-maroon); background: var(--yx-surface-2); font-size: 15px; }
+@media (max-width: 480px) {
+  .yx .yx-board-row { gap: 8px; }
+  .yx .yx-board-vote { min-width: 36px; }
+  .yx .yx-board-post-title { font-size: 20px; }
+}
+.yx .yx-board-page .yx-crumbs { overflow-wrap: anywhere; }

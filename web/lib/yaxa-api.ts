@@ -195,6 +195,8 @@ export interface WhatsNew {
   chat: number;
   discussion: number;
   discussion_where: { module: string | null; session: string }[];
+  board_posts: number; // new posts by others on the cohort board since the last visit
+  board_replies: number; // comments on my posts and replies to my comments since then
   announcements: number;
 }
 export interface AiKey { provider: "anthropic" | "openai" | null; model?: string; hint?: string; set_at?: string; enabled?: boolean }
@@ -473,7 +475,26 @@ export interface DiscussionView { cohort: string | null; closed: boolean; thread
 export interface QueueItem extends DiscussionThread { session: string; module: string; session_title: string; needs_faculty: boolean }
 export interface ChatChannel { id: string; name: string }
 export interface ChatMessage { id: string; author: string; staff: boolean; text: string; image?: string; created_at: string; edited: boolean; mine: boolean }
-export interface ChatPage { messages: ChatMessage[]; closed: boolean; me: string }
+export interface ChatPage { messages: ChatMessage[]; closed: boolean; me: string; moved_to_board?: boolean }
+// ---------- cohort board (deeptutor/yaxa/board.py): one Hacker News-style board per cohort
+export interface BoardCategory { code: string; label: string; hint: string }
+export interface BoardPost {
+  id: string; category: string; title: string; body: string; image: string;
+  author: string; track: string | null; staff: boolean; profile_line: string; created_at: string;
+  votes: number; i_voted: boolean; mine: boolean; pinned: boolean; comments: number;
+}
+export interface BoardComment {
+  id: string; parent: string | null; author: string; track: string | null; staff: boolean;
+  profile_line: string; text: string; created_at: string; mine: boolean;
+}
+export interface BoardPostDetail extends BoardPost { thread: BoardComment[] }
+/** What the viewer has chosen about their profile line; `line` previews what would show. */
+export interface BoardMe { board_profile: boolean; board_asked: boolean; line: string }
+export interface BoardList { cohort: string; closed: boolean; posts: BoardPost[]; me: BoardMe }
+export interface BoardHome {
+  cohort: string | null; pinned: BoardPost[]; top: BoardPost[];
+  sessions: { questions: number; waiting: number; links: { module: string; session: string }[] };
+}
 
 const q = (cohort?: string) => (cohort ? `?cohort=${encodeURIComponent(cohort)}` : "");
 
@@ -526,6 +547,40 @@ export const yaxa = {
   chatEdit: (channel: string, id: string, text: string) =>
     json<ChatMessage>(`/chat/${encodeURIComponent(channel)}/${id}`, send("PATCH", { text })),
   chatDelete: (channel: string, id: string) => json<{ ok: boolean }>(`/chat/${encodeURIComponent(channel)}/${id}`, send("DELETE")),
+  // cohort board; staff pass the cohort they picked, a learner always gets their own
+  boardCategories: () => json<BoardCategory[]>("/board/categories"),
+  board: (opts: { sort?: "top" | "new"; category?: string; track?: string; cohort?: string } = {}) => {
+    const p = new URLSearchParams({ sort: opts.sort ?? "top" });
+    if (opts.category) p.set("category", opts.category);
+    if (opts.track) p.set("track", opts.track);
+    if (opts.cohort) p.set("cohort", opts.cohort);
+    return json<BoardList>(`/board?${p}`);
+  },
+  boardHome: (cohort?: string) => json<BoardHome>(`/board/home${q(cohort)}`),
+  boardCreate: (post: { category: string; title: string; body: string; image?: string }, cohort?: string) =>
+    json<BoardPost>(`/board${q(cohort)}`, send("POST", { image: "", ...post })),
+  /** Upload one image for a post; pass the returned name as `image` to boardCreate. */
+  boardImageUpload: (file: File, cohort?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    return json<{ image: string }>(`/board/image${q(cohort)}`, { method: "POST", body: form });
+  },
+  boardImageUrl: (name: string, cohort?: string) => apiUrl(`/api/yaxa/board/image/${encodeURIComponent(name)}${q(cohort)}`),
+  boardSetMe: (boardProfile: boolean) => json<BoardMe>("/board/me", send("PUT", { board_profile: boardProfile })),
+  boardPost: (pid: string, cohort?: string) => json<BoardPostDetail>(`/board/${encodeURIComponent(pid)}${q(cohort)}`),
+  boardEdit: (pid: string, title: string, body: string, cohort?: string) =>
+    json<BoardPost>(`/board/${encodeURIComponent(pid)}${q(cohort)}`, send("PATCH", { title, body })),
+  boardDelete: (pid: string, cohort?: string) => json<{ ok: boolean }>(`/board/${encodeURIComponent(pid)}${q(cohort)}`, send("DELETE")),
+  boardVote: (pid: string, cohort?: string) =>
+    json<{ votes: number; i_voted: boolean }>(`/board/${encodeURIComponent(pid)}/vote${q(cohort)}`, send("POST")),
+  boardComment: (pid: string, text: string, parent: string | null, cohort?: string) =>
+    json<BoardComment>(`/board/${encodeURIComponent(pid)}/comments${q(cohort)}`, send("POST", { text, parent })),
+  boardEditComment: (pid: string, cid: string, text: string, cohort?: string) =>
+    json<{ id: string; text: string }>(`/board/${encodeURIComponent(pid)}/comments/${encodeURIComponent(cid)}${q(cohort)}`, send("PATCH", { text })),
+  boardDeleteComment: (pid: string, cid: string, cohort?: string) =>
+    json<{ ok: boolean }>(`/board/${encodeURIComponent(pid)}/comments/${encodeURIComponent(cid)}${q(cohort)}`, send("DELETE")),
+  boardPin: (pid: string, pinned: boolean, cohort?: string) =>
+    json<{ pinned: boolean }>(`/board/${encodeURIComponent(pid)}/pin${q(cohort)}`, send("POST", { pinned })),
   joinPreview: (code: string) => json<JoinPreview>(`/join/${encodeURIComponent(code)}`),
   join: (code: string, track?: string | null) =>
     json<{ ok: boolean; cohort: string }>(`/join/${encodeURIComponent(code)}`, send("POST", { track: track || null })),
@@ -638,7 +693,7 @@ export const yaxa = {
   sprintBrief: (cohort: string, refresh = false) =>
     json<{ cohort: string; sessions: SprintSession[]; steps: SprintStep[] }>(`/sprint/brief?${new URLSearchParams({ cohort, refresh: String(refresh) })}`),
   whatsNew: () => json<WhatsNew>("/whats-new"),
-  whatsNewSeen: (area: "chat" | "discussion") => json<{ ok: boolean }>("/whats-new/seen", send("POST", { area })),
+  whatsNewSeen: (area: "chat" | "discussion" | "board") => json<{ ok: boolean }>("/whats-new/seen", send("POST", { area })),
   aiKey: () => json<AiKey>("/me/ai-key"),
   aiKeySave: (provider: string, key: string, model: string) => json<AiKey>("/me/ai-key", send("PUT", { provider, key, model })),
   aiKeyDelete: () => json<AiKey>("/me/ai-key", send("DELETE")),

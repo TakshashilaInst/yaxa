@@ -3,7 +3,7 @@
 /**
  * The student's home is "this week". Top to bottom: where they are in the week's rhythm (Learn,
  * Apply = this week's brief step, Check, Saturday), what's new since their last visit, announcements, this week's sessions
- * each with one next step, "Ways to learn" (every way to study, grouped by what the student wants to do),
+ * each with one next step, the cohort board (pinned and top posts, and this week's session questions), "Ways to learn" (every way to study, grouped by what the student wants to do),
  * their modules, and their past conversations folded under "More".
  */
 import Link from "next/link";
@@ -15,6 +15,7 @@ import { EnrolPicker } from "@/features/yaxa/enrol";
 import { AnnouncementStrip } from "@/features/yaxa/announcements";
 import { ThisWeek } from "@/features/yaxa/week";
 import { WaysToLearn } from "@/features/yaxa/ways";
+import { PostRow, isStaff, trackNames } from "@/features/yaxa/board";
 import {
   yaxa,
   type ConversationSummary,
@@ -27,6 +28,9 @@ import {
   type AnnouncementList,
   type WhatsNew,
   type FacultyView,
+  type BoardCategory,
+  type BoardHome,
+  type Me,
 } from "@/lib/yaxa-api";
 
 function convHref(c: ConversationSummary) {
@@ -74,15 +78,24 @@ function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** One line: new messages in the cohort chat, replies to my questions, new announcements. */
+/** One line: new posts and replies on the cohort board, new messages in track chats, replies to my questions. */
 function NewSince({ news }: { news: WhatsNew | null }) {
-  if (!news?.cohort || !(news.chat || news.discussion)) return null;
+  const board = (news?.board_posts ?? 0) + (news?.board_replies ?? 0);
+  if (!news?.cohort || !(news.chat || news.discussion || board)) return null;
   const where = news.discussion_where[0];
+  const boardText = [
+    news.board_posts ? `${plural(news.board_posts, "new post", "new posts")}` : "",
+    news.board_replies ? `${plural(news.board_replies, "reply", "replies")} to you` : "",
+  ].filter(Boolean).join(" · ");
   return (
     <p className="yx-new">
       <span className="yx-eyebrow">New since your last visit</span>{" "}
+      {!!board && (
+        <Link href="/learn/board" onClick={() => { yaxa.whatsNewSeen("board").catch(() => {}); }}>{boardText}</Link>
+      )}
+      {!!board && !!news.chat && " · "}
       {!!news.chat && <Link href="/learn/cohort">{plural(news.chat, "message", "messages")} in the cohort chat</Link>}
-      {!!news.chat && !!news.discussion && " · "}
+      {(!!board || !!news.chat) && !!news.discussion && " · "}
       {!!news.discussion && where && (
         <Link href={where.module ? `/learn/module/${encodeURIComponent(where.module)}#${where.session}` : "/learn"}
           onClick={() => { yaxa.whatsNewSeen("discussion").catch(() => {}); }}>
@@ -90,6 +103,58 @@ function NewSince({ news }: { news: WhatsNew | null }) {
         </Link>
       )}
     </p>
+  );
+}
+
+// ------------------------------------------------------------ cohort board
+const sessionHref = (l: { module: string; session: string }) => `/learn/module/${encodeURIComponent(l.module)}#${l.session}`;
+
+/** "3 questions about this week's sessions · 1 waiting for a classmate's answer", each session linked. */
+function SessionQuestions({ s }: { s: BoardHome["sessions"] }) {
+  if (s.questions <= 0) return null;
+  const first = s.links[0];
+  const text = `${plural(s.questions, "question", "questions")} about this week's sessions`;
+  return (
+    <p className="yx-board-sessions">
+      {first ? <Link href={sessionHref(first)}>{text}</Link> : text}
+      {s.waiting > 0 && ` · ${s.waiting} waiting for a classmate's answer`}
+      {s.links.length > 1 && (
+        <span className="yx-muted">
+          {" ("}
+          {s.links.map((l, i) => (
+            <span key={`${l.module}/${l.session}`}>{i > 0 && ", "}<Link href={sessionHref(l)}>{l.session}</Link></span>
+          ))}
+          {")"}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** Pinned posts and the top 4 from the last 21 days, a Post button and "See all". Nothing without a cohort. */
+function BoardPanel({ home, categories, me }: { home: BoardHome | null; categories: BoardCategory[]; me: Me }) {
+  if (!home?.cohort) return null;
+  const posts = [...home.pinned, ...home.top];
+  const names = trackNames(me);
+  // staff see the board of the cohort Home showed, not the first one in the board page's picker
+  const cohort = isStaff(me) ? home.cohort : undefined;
+  const q = cohort ? `cohort=${encodeURIComponent(cohort)}` : "";
+  return (
+    <section className="yx-home-section" aria-labelledby="board-title">
+      <div className="yx-board-head">
+        <h2 className="yx-section-title" id="board-title">Cohort board</h2>
+        <Link href={`/learn/board?new=1${q ? `&${q}` : ""}`} className="yx-btn yx-btn-primary yx-btn-sm">Post</Link>
+      </div>
+      {posts.length ? (
+        <ul className="yx-board-list yx-card">
+          {posts.map((p) => <PostRow key={p.id} post={p} categories={categories} names={names} cohort={cohort} />)}
+        </ul>
+      ) : (
+        <p className="yx-muted">Nothing on the board yet. Ask the cohort something, share a resource, or plan a meetup.</p>
+      )}
+      <p className="yx-board-seeall"><Link href={`/learn/board${q ? `?${q}` : ""}`}>See all posts on the {home.cohort} board →</Link></p>
+      <SessionQuestions s={home.sessions} />
+    </section>
   );
 }
 
@@ -205,6 +270,8 @@ export default function LearnHome() {
   const [news, setNews] = useState<AnnouncementList | null>(null);
   const [fresh2, setFresh2] = useState<WhatsNew | null>(null);
   const [faculty, setFaculty] = useState<FacultyView[]>([]);
+  const [board, setBoard] = useState<BoardHome | null>(null);
+  const [boardCats, setBoardCats] = useState<BoardCategory[]>([]);
 
   useEffect(() => {
     if (me && !me.onboarded && !me.is_admin) router.replace("/learn/onboarding");
@@ -220,6 +287,11 @@ export default function LearnHome() {
     yaxa.announcements().then(setNews).catch(() => {});
     yaxa.whatsNew().then(setFresh2).catch(() => {});
     yaxa.faculty().then(setFaculty).catch(() => {});
+    // loading Home doesn't mark the board seen; opening the board does
+    yaxa.boardHome().then((b) => {
+      setBoard(b);
+      if (b.cohort) yaxa.boardCategories().then(setBoardCats).catch(() => {});
+    }).catch(() => {});
     if (me.is_admin && !me.enrolments.length) yaxa.catalog().then((c) => setAllProgrammes(c.programmes)).catch(() => {});
   }, [me]);
 
@@ -248,6 +320,8 @@ export default function LearnHome() {
         {enrolled && !week?.cohort && fresh && (
           <p className="yx-lede">Open a module below to start. Each week follows the same rhythm: Learn and Check for each session, one step of your policy brief, then the live session.</p>
         )}
+
+        <BoardPanel home={board} categories={boardCats} me={me} />
 
         {enrolled && (
           <WaysToLearn week={week} due={due} faculty={faculty} firstModule={me.allowed_modules[0]} cohort={week?.cohort ?? news?.cohort} />

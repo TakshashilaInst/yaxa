@@ -73,6 +73,7 @@ function CohortChat() {
   const [channel, setChannel] = useState("");
   const [msgs, setMsgs] = useState<ChatMessage[]>([]);
   const [closed, setClosed] = useState(false);
+  const [moved, setMoved] = useState(false); // the cohort channel is read-only now: the cohort talks on the board
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(0); // refreshed by each poll; decides whether Edit/Delete still show
@@ -108,7 +109,7 @@ function CohortChat() {
 
   const reload = useCallback(() => {
     if (!channel) return;
-    yaxa.chatMessages(channel).then((p) => { setMsgs(p.messages); setClosed(p.closed); }).catch((e) => setError(errText(e)));
+    yaxa.chatMessages(channel).then((p) => { setMsgs(p.messages); setClosed(p.closed); setMoved(!!p.moved_to_board); }).catch((e) => setError(errText(e)));
   }, [channel]);
 
   // full load on channel switch, then poll for newer messages: every 5 s while visible, every minute otherwise
@@ -125,6 +126,7 @@ function CohortChat() {
         else if (p.messages.length) setMsgs((m) => [...m, ...p.messages.filter((x) => !m.some((y) => y.id === x.id))]);
         if (p.messages.length) last = p.messages[p.messages.length - 1].id;
         setClosed(p.closed);
+        setMoved(!!p.moved_to_board);
         setNow(Date.now());
       } catch {
         /* transient; try again next tick */
@@ -150,6 +152,10 @@ function CohortChat() {
       setError(errText(e));
     }
   }
+
+  // the API flags it with moved_to_board; the id check (no ".track" suffix, the API's own rule) covers the
+  // moment before the first poll answers, so a learner never sees a composer that can't send
+  const cohortChannel = moved || (!!channel && !channel.includes("."));
 
   if (meError) return <div className="yx"><FullPageMessage><p className="yx-error">{meError}</p></FullPageMessage></div>;
   if (!me || !channels) return <div className="yx"><FullPageMessage><p className="yx-muted">Loading…</p></FullPageMessage></div>;
@@ -187,6 +193,12 @@ function CohortChat() {
             </button>
           ))}
         </div>
+        {cohortChannel && (
+          <p className="yx-board-banner">
+            The cohort now talks on the board. <Link href={`/learn/board${cohortParam ? `?cohort=${encodeURIComponent(cohortParam)}` : ""}`}>Go to the cohort board</Link>
+            {staff ? <span className="yx-muted"> Learners can read this channel but not post in it; staff still can, for logistics.</span> : <span className="yx-muted"> Earlier messages stay here to read.</span>}
+          </p>
+        )}
         <div className="yx-card yx-chat-box">
           {!msgs.length && <p className="yx-muted">No messages yet. Say hello.</p>}
           <ul className="yx-chat-list">
@@ -195,7 +207,7 @@ function CohortChat() {
           <div ref={bottom} />
         </div>
         {error && <p className="yx-error">{error}</p>}
-        {closed ? (
+        {cohortChannel && !staff ? null : closed ? (
           <p className="yx-muted">This cohort has finished, so its chat is read-only.</p>
         ) : (
           <>
