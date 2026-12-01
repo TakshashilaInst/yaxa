@@ -196,7 +196,9 @@ def _week_sessions(v: community.Viewer) -> list[tuple[str, str]]:
 
 @router.get("/board/home")
 async def home(cohort: str | None = None) -> dict:
-    v = _open(cohort)
+    v = community.viewer(cohort)
+    if not v.cohort:  # staff with no enrolment, or a learner not yet in a cohort: nothing to show, not an error
+        return {"cohort": None, "pinned": [], "top": [], "sessions": {"questions": 0, "waiting": 0, "links": []}}
     code = v.require_cohort().code
     rows = [p for p in _load(code) if not p.get("hidden")]
     now = datetime.now(timezone.utc).timestamp()

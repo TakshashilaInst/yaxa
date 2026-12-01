@@ -530,3 +530,12 @@ def test_home_session_line(monkeypatch):
 def test_home_no_sessions_this_week(monkeypatch):
     as_(monkeypatch, "asha")
     assert asyncio.run(board.home(None))["sessions"] == {"questions": 0, "waiting": 0, "links": []}
+
+
+def test_home_without_cohort_is_empty(monkeypatch):
+    empty = {"cohort": None, "pinned": [], "top": [], "sessions": {"questions": 0, "waiting": 0, "links": []}}
+    as_(monkeypatch, "prof", staff=True)  # staff with no enrolment and no ?cohort=
+    assert asyncio.run(board.home(None)) == empty
+    as_(monkeypatch, "loner")  # learner with no cohort
+    store.save_user(store.load_user("loner", display_name="Loner"))
+    assert asyncio.run(board.home(None)) == empty
