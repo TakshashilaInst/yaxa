@@ -5,6 +5,9 @@
 # Usage (from the repo root): scripts/deploy/yaxa-deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# keep quiet connections open (the build prints nothing for minutes)
+ssh() { command ssh -o ServerAliveInterval=20 -o ServerAliveCountMax=6 "$@"; }
+export RSYNC_RSH="ssh -o ServerAliveInterval=20"
 LIVE=/home/yaxa/yaxa
 STAGE=/home/yaxa/yaxa-stage
 DIST=web/.next-deeptutor
@@ -16,10 +19,10 @@ ssh yaxa "mkdir -p $STAGE && rsync -a --delete --exclude .git --exclude .venv --
 rsync "${PUSH[@]}" ./ yaxa:$STAGE/
 
 echo "2/4 building the frontend beside the live site (6-10 min; the site stays up)"
-ssh yaxa "chown -R yaxa:yaxa $STAGE && cd $STAGE/web && runuser -u yaxa -- env NODE_OPTIONS=--max-old-space-size=3584 nice -n 10 \
-  $LIVE/.venv/bin/python -c 'import shutil; from pathlib import Path; from deeptutor.runtime.launcher import _ensure_source_production_build as b; \
-b(Path(\"$STAGE/web\"), shutil.which(\"npm\"), api_base=\"http://127.0.0.1:8011\", auth_enabled=True)' > $STAGE/build.log 2>&1" \
-  || { echo "Build failed; the live site is untouched. See $STAGE/build.log on the server."; exit 1; }
+# Runs detached on the server, so a dropped connection can't kill it; we poll for build.exit.
+ssh yaxa "rm -f $STAGE/build.exit && chown -R yaxa:yaxa $STAGE && nohup setsid $STAGE/scripts/deploy/build-stage.sh >/dev/null 2>&1 < /dev/null &"
+until ssh yaxa "test -f $STAGE/build.exit"; do sleep 30; done
+[ "$(ssh yaxa "cat $STAGE/build.exit")" = 0 ] || { echo "Build failed; the live site is untouched. See $STAGE/build.log on the server."; exit 1; }
 
 echo "3/4 swapping in the new code and frontend, restarting"
 ssh yaxa "systemctl stop yaxa-library"
