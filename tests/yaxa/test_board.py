@@ -205,3 +205,219 @@ def test_profile_line_only_when_opted_in(monkeypatch):
     u.board_profile = True
     store.save_user(u)
     assert listing()["posts"][0]["profile_line"] == "Public finance · Analyst"
+
+
+# ------------------------------------------------------------------ comments, editing, moderation
+def comment(pid, text="Good point", parent=None, cohort=None):
+    return asyncio.run(board.add_comment(pid, board.NewComment(text=text, parent=parent), cohort))
+
+
+def thread(pid, cohort=None):
+    return asyncio.run(board.get_post(pid, cohort))["thread"]
+
+
+def test_comment_and_reply(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    as_(monkeypatch, "ravi")
+    top = comment(pid, "First")
+    as_(monkeypatch, "prof", staff=True)
+    other = comment(pid, "Second", cohort="GCPP45")
+    reply = comment(pid, "Reply to first", parent=top["id"], cohort="GCPP45")
+    as_(monkeypatch, "ravi")
+    got = asyncio.run(board.get_post(pid))
+    assert [c["text"] for c in got["thread"]] == ["First", "Reply to first", "Second"]
+    assert got["thread"][1]["parent"] == top["id"] and got["comments"] == 3
+    assert got["thread"][0]["mine"] and not got["thread"][2]["mine"]
+    assert other["id"] != reply["id"] and listing()["posts"][0]["comments"] == 3
+
+
+def test_third_level_comment_rejected(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    top = comment(pid)
+    reply = comment(pid, "Reply", parent=top["id"])
+    with pytest.raises(HTTPException) as e:
+        comment(pid, "Too deep", parent=reply["id"])
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        comment(pid, "Orphan", parent="nope")
+    assert e.value.status_code == 404
+
+
+def test_comment_rate_limit(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    for i in range(30):
+        comment(pid, f"Comment {i}")
+    with pytest.raises(HTTPException) as e:
+        comment(pid, "Comment 31")
+    assert e.value.status_code == 429
+
+
+def test_edit_window(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    cid = comment(pid)["id"]
+    got = asyncio.run(board.edit_post(pid, board.EditPost(title="Better title", body="More"), None))
+    assert got["title"] == "Better title"
+    asyncio.run(board.edit_comment(pid, cid, board.EditComment(text="Edited"), None))
+    assert thread(pid)[0]["text"] == "Edited"
+    as_(monkeypatch, "ravi")  # not the author
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.edit_post(pid, board.EditPost(title="Mine now"), None))
+    assert e.value.status_code == 403
+    as_(monkeypatch, "asha")
+    monkeypatch.setattr(community, "age_seconds", lambda iso: 901)
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.edit_post(pid, board.EditPost(title="Too late"), None))
+    assert e.value.status_code == 403
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.edit_comment(pid, cid, board.EditComment(text="Too late"), None))
+    assert e.value.status_code == 403
+
+
+def test_author_delete_rules(monkeypatch):
+    as_(monkeypatch, "asha")
+    with_comment = post(title="Has a comment")["id"]
+    bare = post(title="No comments")["id"]
+    quick = post(title="Deleted quickly")["id"]
+    comment(with_comment)
+    asyncio.run(board.delete_post(quick, None))  # within the window, comments or not
+    monkeypatch.setattr(community, "age_seconds", lambda iso: 901)
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.delete_post(with_comment, None))
+    assert e.value.status_code == 403
+    asyncio.run(board.delete_post(bare, None))
+    assert [p["title"] for p in listing()["posts"]] == ["Has a comment"]
+    assert {p["id"] for p in board._load("GCPP45")} >= {bare, quick}  # data kept, just hidden
+
+
+def test_staff_hide_and_pin(monkeypatch):
+    as_(monkeypatch, "asha")
+    ids = [post(title=f"Post {i}")["id"] for i in range(3)]
+    as_(monkeypatch, "ravi")
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.pin(ids[0], board.PinBody(pinned=True), None))
+    assert e.value.status_code == 403
+    as_(monkeypatch, "prof", staff=True)
+    for pid in ids[:2]:
+        asyncio.run(board.pin(pid, board.PinBody(pinned=True), "GCPP45"))
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.pin(ids[2], board.PinBody(pinned=True), "GCPP45"))
+    assert e.value.status_code == 409
+    asyncio.run(board.pin(ids[0], board.PinBody(pinned=False), "GCPP45"))
+    asyncio.run(board.pin(ids[2], board.PinBody(pinned=True), "GCPP45"))
+
+
+def test_pinned_posts_sort_first(monkeypatch):
+    as_(monkeypatch, "asha")
+    old = post(title="Old and pinned")["id"]
+    fresh = [post(title=f"Fresh {i}")["id"] for i in range(2)]
+    backdate("GCPP45", old, 200)
+    as_(monkeypatch, "prof", staff=True)
+    asyncio.run(board.pin(old, board.PinBody(pinned=True), "GCPP45"))
+    as_(monkeypatch, "ravi")
+    for sort in ("top", "new"):
+        got = listing(sort=sort)["posts"]
+        assert got[0]["id"] == old and got[0]["pinned"]
+    assert {p["id"] for p in listing()["posts"][1:]} == set(fresh)
+
+
+def test_hidden_post_vanishes_everywhere(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    other = post(title="Stays")["id"]
+    as_(monkeypatch, "ravi")
+    cid = comment(pid)["id"]
+    comment(other, "one")
+    keep = comment(other, "two")["id"]
+    comment(other, "reply under two", parent=keep)
+    as_(monkeypatch, "prof", staff=True)
+    asyncio.run(board.delete_comment(other, keep, "GCPP45"))
+    asyncio.run(board.delete_post(pid, "GCPP45"))
+    as_(monkeypatch, "ravi")
+    got = listing()["posts"]
+    assert [p["id"] for p in got] == [other] and got[0]["comments"] == 1
+    assert [c["text"] for c in thread(other)] == ["one"]  # hidden comment and its reply are gone
+    for call in (lambda: asyncio.run(board.get_post(pid, None)), lambda: vote(pid),
+                 lambda: comment(pid)):
+        with pytest.raises(HTTPException) as e:
+            call()
+        assert e.value.status_code == 404
+    assert cid  # comment on the hidden post is kept in data but unreachable
+
+
+def test_profile_line_follows_current_choice(monkeypatch):
+    u = store.load_user("asha")
+    u.profile = {"field": "Health policy", "current_role": "State health dept"}
+    store.save_user(u)
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    comment(pid)
+    got = asyncio.run(board.set_me(board.MeBody(board_profile=True)))
+    assert got == {"board_profile": True, "board_asked": True, "line": "Health policy · State health dept"}
+    as_(monkeypatch, "ravi")
+    assert listing()["posts"][0]["profile_line"] == "Health policy · State health dept"
+    assert thread(pid)[0]["profile_line"] == "Health policy · State health dept"
+    as_(monkeypatch, "asha")
+    assert asyncio.run(board.set_me(board.MeBody(board_profile=False)))["board_profile"] is False
+    as_(monkeypatch, "ravi")
+    assert listing()["posts"][0]["profile_line"] == ""
+    assert thread(pid)[0]["profile_line"] == ""
+
+
+def test_me_route_not_shadowed():
+    paths = [r.path for r in board.router.routes]
+    assert paths.index("/board/me") < paths.index("/board/{pid}")
+    assert paths.index("/board/categories") < paths.index("/board/{pid}")
+
+
+def test_staff_badge(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    as_(monkeypatch, "prof", staff=True)
+    comment(pid, "Faculty note", cohort="GCPP45")
+    as_(monkeypatch, "ravi")
+    assert thread(pid)[0]["staff"] is True
+
+
+def test_body_over_limit_rejected(monkeypatch):
+    as_(monkeypatch, "asha")
+    with pytest.raises(HTTPException) as e:
+        post(body="x" * 3001)
+    assert e.value.status_code == 400
+    assert post(body="x" * 3000)["body"] == "x" * 3000
+
+
+def test_vote_on_missing_post_404(monkeypatch):
+    as_(monkeypatch, "ravi")
+    with pytest.raises(HTTPException) as e:
+        vote("nope")
+    assert e.value.status_code == 404
+
+
+def test_vote_tolerates_post_without_votes_key(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+
+    def strip(rows):
+        for p in rows:
+            p.pop("votes")
+        return rows
+
+    community.update_json(board._path("GCPP45"), strip)
+    as_(monkeypatch, "ravi")
+    assert vote(pid) == {"votes": 1, "i_voted": True}
+
+
+def test_listing_reads_each_author_once(monkeypatch):
+    as_(monkeypatch, "asha")
+    for i in range(3):
+        post(title=f"Post {i}")
+    as_(monkeypatch, "ravi")
+    calls = []
+    real = store.load_user
+    monkeypatch.setattr(store, "load_user", lambda uid, *a, **k: (calls.append(uid), real(uid, *a, **k))[1])
+    listing()
+    assert calls.count("asha") == 1

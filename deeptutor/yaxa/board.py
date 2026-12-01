@@ -23,13 +23,39 @@ router = APIRouter()
 
 MAX_TITLE = 120
 MAX_BODY = 3000
+MAX_COMMENT = 2000
 POSTS_PER_HOUR = 5
+COMMENTS_PER_HOUR = 30
+EDIT_WINDOW = 900  # seconds an author may edit or delete their own post or comment
+MAX_PINS = 2
 
 
 class NewPost(BaseModel):
     category: str
     title: str
     body: str = ""
+
+
+class EditPost(BaseModel):
+    title: str
+    body: str = ""
+
+
+class NewComment(BaseModel):
+    text: str
+    parent: str | None = None
+
+
+class EditComment(BaseModel):
+    text: str
+
+
+class PinBody(BaseModel):
+    pinned: bool
+
+
+class MeBody(BaseModel):
+    board_profile: bool
 
 
 def categories() -> list[dict]:
@@ -61,20 +87,33 @@ def _line(user: store.YaxaUser) -> str:
     return " · ".join(p for p in (user.profile.get("field", ""), user.profile.get("current_role", "")) if p)
 
 
-def _profile_line(p: dict) -> str:
-    # computed on read, so an author who turns the line off loses it from old posts too
-    user = store.load_user(p["author_id"])
-    return _line(user) if user.board_profile else ""
+def _profile_line(author_id: str, cache: dict | None = None) -> str:
+    # computed on read, so an author who turns the line off loses it from old posts too;
+    # ``cache`` makes a listing read each author's file once
+    if cache is not None and author_id in cache:
+        return cache[author_id]
+    user = store.load_user(author_id)
+    line = _line(user) if user.board_profile else ""
+    if cache is not None:
+        cache[author_id] = line
+    return line
 
 
-def _post_view(p: dict, v: community.Viewer) -> dict:
+def _visible_comments(p: dict) -> list[dict]:
+    """Comments that count and show: not hidden, and not replies under a hidden comment."""
+    hidden = {c["id"] for c in p.get("comments", []) if c.get("hidden")}
+    return [c for c in p.get("comments", []) if not c.get("hidden") and c.get("parent") not in hidden]
+
+
+def _post_view(p: dict, v: community.Viewer, cache: dict | None = None) -> dict:
     return {
         "id": p["id"], "category": p["category"], "title": p["title"], "body": p.get("body", ""),
         "image": p.get("image") or "", "author": p["author"], "track": p.get("track"),
-        "staff": bool(p.get("staff")), "profile_line": _profile_line(p), "created_at": p["created_at"],
+        "staff": bool(p.get("staff")), "profile_line": _profile_line(p["author_id"], cache),
+        "created_at": p["created_at"],
         "votes": len(p.get("votes", [])), "i_voted": v.uid in p.get("votes", []),
         "mine": p["author_id"] == v.uid, "pinned": bool(p.get("pinned")),
-        "comments": sum(1 for c in p.get("comments", []) if not c.get("hidden")),
+        "comments": len(_visible_comments(p)),
     }
 
 
@@ -85,6 +124,11 @@ def _open(cohort: str | None, *, write: bool = False) -> community.Viewer:
     if write and c.closed:
         raise HTTPException(403, f"{c.code} is closed; its board is read-only")
     return v
+
+
+def _me_view(user: store.YaxaUser) -> dict:
+    # `line` previews what would show, so the opt-in form can display it before the choice is made
+    return {"board_profile": user.board_profile, "board_asked": user.board_asked, "line": _line(user)}
 
 
 @router.get("/board/categories")
@@ -102,6 +146,7 @@ async def board(sort: Literal["top", "new"] = "top", category: str = "", track: 
         rows = [p for p in rows if p["category"] == category]
     if track:
         rows = [p for p in rows if p.get("track") == track]
+    cache: dict = {}
     now = datetime.now(timezone.utc).timestamp()
     gravity = get_catalog().settings.board_gravity
     if sort == "new":
@@ -110,9 +155,17 @@ async def board(sort: Literal["top", "new"] = "top", category: str = "", track: 
         rows.sort(key=lambda p: _rank(p, now, gravity), reverse=True)
     rows.sort(key=lambda p: not p.get("pinned"))  # stable: pinned first, order kept within each group
     return {"cohort": code, "closed": bool(v.cohort and v.cohort.closed),
-            "posts": [_post_view(p, v) for p in rows],
-            "me": {"board_profile": v.user.board_profile, "board_asked": v.user.board_asked,
-                   "line": _line(v.user)}}
+            "posts": [_post_view(p, v, cache) for p in rows],
+            "me": _me_view(v.user)}
+
+
+@router.put("/board/me")
+async def set_me(body: MeBody) -> dict:
+    v = community.viewer(None)
+    v.user.board_profile = body.board_profile
+    v.user.board_asked = True
+    store.save_user(v.user)
+    return _me_view(v.user)
 
 
 @router.post("/board")
@@ -129,7 +182,7 @@ async def create(body: NewPost, cohort: str | None = None) -> dict:
             "created_at": community.now_iso(), "edited_at": None, "votes": [], "pinned": False,
             "hidden": False, "comments": []}
     community.update_json(_path(v.require_cohort().code), lambda rows: (rows or []) + [post])
-    return _post_view(post, v)
+    return _post_view(post, v, {})
 
 
 @router.post("/board/{pid}/vote")
@@ -143,14 +196,176 @@ async def vote(pid: str, cohort: str | None = None) -> dict:
             if p["id"] == pid and not p.get("hidden"):
                 if p["author_id"] == v.uid:
                     raise HTTPException(400, "You can't vote on your own post")
-                if v.uid in p["votes"]:
-                    p["votes"].remove(v.uid)
+                votes = p.setdefault("votes", [])
+                if v.uid in votes:
+                    votes.remove(v.uid)
                 else:
-                    p["votes"].append(v.uid)
-                out.update(votes=len(p["votes"]), i_voted=v.uid in p["votes"])
+                    votes.append(v.uid)
+                out.update(votes=len(votes), i_voted=v.uid in votes)
         return rows
 
     community.update_json(_path(v.require_cohort().code), apply)
     if not out:
         raise HTTPException(404, "No such post")
     return out
+
+
+# ------------------------------------------------------------------ thread, editing, moderation
+def _within_window(iso: str) -> bool:
+    return community.age_seconds(iso) <= EDIT_WINDOW
+
+
+def _find(rows: list[dict], pid: str) -> dict:
+    for p in rows:
+        if p["id"] == pid and not p.get("hidden"):
+            return p
+    raise HTTPException(404, "No such post")
+
+
+def _find_comment(p: dict, cid: str) -> dict:
+    for c in p.get("comments", []):
+        if c["id"] == cid and not c.get("hidden"):
+            return c
+    raise HTTPException(404, "No such comment")
+
+
+@router.get("/board/{pid}")
+async def get_post(pid: str, cohort: str | None = None) -> dict:
+    v = _open(cohort)
+    p = _find(_load(v.require_cohort().code), pid)
+    cache: dict = {}
+    vis = sorted(_visible_comments(p), key=lambda c: c["created_at"])
+    thread = []
+    for top in (c for c in vis if not c.get("parent")):
+        for c in [top] + [r for r in vis if r.get("parent") == top["id"]]:
+            thread.append({
+                "id": c["id"], "parent": c.get("parent"), "author": c["author"], "track": c.get("track"),
+                "staff": bool(c.get("staff")), "profile_line": _profile_line(c["author_id"], cache),
+                "text": c["text"], "created_at": c["created_at"], "mine": c["author_id"] == v.uid})
+    return {**_post_view(p, v, cache), "thread": thread}
+
+
+@router.post("/board/{pid}/comments")
+async def add_comment(pid: str, body: NewComment, cohort: str | None = None) -> dict:
+    v = _open(cohort, write=True)
+    text = community.clean_text(body.text, MAX_COMMENT, "comment")
+    if not community.rate_ok(v.uid, "board-comment", COMMENTS_PER_HOUR):
+        raise HTTPException(429, "You've commented a lot this hour. Try again a little later.")
+    out: dict = {}
+
+    def apply(rows):
+        rows = rows or []
+        p = _find(rows, pid)
+        if body.parent is not None:
+            parent = _find_comment(p, body.parent)
+            if parent.get("parent"):
+                raise HTTPException(400, "You can reply to a comment, but not to a reply")
+        c = {"id": community.new_id(), "parent": body.parent, "author_id": v.uid, "author": v.name,
+             "track": v.track, "staff": v.staff, "text": text, "created_at": community.now_iso(),
+             "edited_at": None, "hidden": False}
+        p.setdefault("comments", []).append(c)
+        out.update(id=c["id"], parent=c["parent"], author=c["author"], track=c["track"], staff=c["staff"],
+                   text=c["text"], created_at=c["created_at"], mine=True)
+        return rows
+
+    community.update_json(_path(v.require_cohort().code), apply)
+    out["profile_line"] = _profile_line(v.uid)
+    return out
+
+
+@router.patch("/board/{pid}")
+async def edit_post(pid: str, body: EditPost, cohort: str | None = None) -> dict:
+    v = _open(cohort, write=True)
+    title = community.clean_text(body.title, MAX_TITLE, "title")
+    text = community.clean_text(body.body, MAX_BODY) if body.body.strip() else ""
+    out: dict = {}
+
+    def apply(rows):
+        rows = rows or []
+        p = _find(rows, pid)
+        if p["author_id"] != v.uid:
+            raise HTTPException(403, "Only the author can edit this post")
+        if not _within_window(p["created_at"]):
+            raise HTTPException(403, "Posts can be edited for 15 minutes after posting")
+        p.update(title=title, body=text, edited_at=community.now_iso())
+        out.update(_post_view(p, v, {}))
+        return rows
+
+    community.update_json(_path(v.require_cohort().code), apply)
+    return out
+
+
+@router.delete("/board/{pid}")
+async def delete_post(pid: str, cohort: str | None = None) -> dict:
+    v = _open(cohort, write=True)
+
+    def apply(rows):
+        rows = rows or []
+        p = _find(rows, pid)
+        if not v.staff:
+            if p["author_id"] != v.uid:
+                raise HTTPException(403, "Only the author can delete this post")
+            if not _within_window(p["created_at"]) and _visible_comments(p):
+                raise HTTPException(403, "This post has comments, so only staff can remove it now")
+        p["hidden"] = True  # keep the data, never show it
+        return rows
+
+    community.update_json(_path(v.require_cohort().code), apply)
+    return {"ok": True}
+
+
+@router.patch("/board/{pid}/comments/{cid}")
+async def edit_comment(pid: str, cid: str, body: EditComment, cohort: str | None = None) -> dict:
+    v = _open(cohort, write=True)
+    text = community.clean_text(body.text, MAX_COMMENT, "comment")
+
+    def apply(rows):
+        rows = rows or []
+        c = _find_comment(_find(rows, pid), cid)
+        if c["author_id"] != v.uid:
+            raise HTTPException(403, "Only the author can edit this comment")
+        if not _within_window(c["created_at"]):
+            raise HTTPException(403, "Comments can be edited for 15 minutes after posting")
+        c.update(text=text, edited_at=community.now_iso())
+        return rows
+
+    community.update_json(_path(v.require_cohort().code), apply)
+    return {"id": cid, "text": text}
+
+
+@router.delete("/board/{pid}/comments/{cid}")
+async def delete_comment(pid: str, cid: str, cohort: str | None = None) -> dict:
+    v = _open(cohort, write=True)
+
+    def apply(rows):
+        rows = rows or []
+        c = _find_comment(_find(rows, pid), cid)
+        if not v.staff:
+            if c["author_id"] != v.uid:
+                raise HTTPException(403, "Only the author can delete this comment")
+            if not _within_window(c["created_at"]):
+                raise HTTPException(403, "Comments can be deleted for 15 minutes after posting")
+        c["hidden"] = True
+        return rows
+
+    community.update_json(_path(v.require_cohort().code), apply)
+    return {"ok": True}
+
+
+@router.post("/board/{pid}/pin")
+async def pin(pid: str, body: PinBody, cohort: str | None = None) -> dict:
+    v = _open(cohort, write=True)
+    if not v.staff:
+        raise HTTPException(403, "Only staff can pin posts")
+
+    def apply(rows):
+        rows = rows or []
+        p = _find(rows, pid)
+        if body.pinned and not p.get("pinned"):
+            if sum(1 for r in rows if r.get("pinned") and not r.get("hidden")) >= MAX_PINS:
+                raise HTTPException(409, f"Only {MAX_PINS} posts can be pinned. Unpin one first.")
+        p["pinned"] = body.pinned
+        return rows
+
+    community.update_json(_path(v.require_cohort().code), apply)
+    return {"pinned": body.pinned}
