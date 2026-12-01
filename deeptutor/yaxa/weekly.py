@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from . import cases, checks, layers, mailer, store
+from . import board, cases, checks, layers, mailer, store
 from .access import _me, _privileged
 from .announcements import SITE
 from .catalog import get_catalog
@@ -102,6 +102,7 @@ def _sunday(c: Cohort, today: date) -> list[dict[str, str]]:
         targets = [(g, prog.module_codes(t) if prog else None, [t]) for t, g in c.track_email_groups.items() if g]
     elif c.email_group:
         targets = [(c.email_group, None, None)]
+    digest = board.week_digest(c.code)
     out = []
     for to, modules, tracks in targets:
         blocks = [b for s in week if (modules is None or (_module_of(s.code)[0] and _module_of(s.code)[0].code in modules))
@@ -111,6 +112,9 @@ def _sunday(c: Cohort, today: date) -> list[dict[str, str]]:
         step = _brief_block(c, today, tracks)
         if step:
             blocks.append(step)
+        if digest["posts"]:
+            titles = "\n".join(f"- {t['title']}" for t in digest["top"])
+            blocks.append(f"On the cohort board this week:\n{titles}\n{SITE}/learn/board")
         sat = max(s.date for s in week)
         text = (f"Hello,\n\nYour week in Yaxa, ahead of the live session on {_day(sat)}.\n\n" + "\n\n".join(blocks)
                 + f"\n\nOpen this week: {SITE}/learn\nNew to the weekly rhythm? {SITE}/learn/how-it-works\n\n— Takshashila\n")
@@ -141,6 +145,9 @@ def _friday(c: Cohort, today: date) -> list[dict[str, str]]:
         return []
     if not lines:
         lines = [f"{s.code}: no Learn case is live yet." for s in week]
+    digest = board.week_digest(c.code)
+    lines.append(f"Board: {digest['posts']} posts this week; {len(digest['unanswered_asks'])} Asks with no reply after 48 hours"
+                 f"\n  {SITE}/learn/board")
     text = ("Hello,\n\nAhead of Saturday's session, here is how the cohort's week went.\n\n" + "\n".join(lines)
             + f"\n\nThe Friday brief (common gaps, brief-step patterns, a debate question): {SITE}/learn/faculty"
             + f"\nClass questions waiting: {SITE}/learn/faculty/discussion"

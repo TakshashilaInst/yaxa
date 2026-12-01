@@ -248,4 +248,6 @@ async def sprint(cohort: str, refresh: bool = False) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             logger.warning("yaxa sprint: step patterns failed", exc_info=True)
             row |= {"weaknesses": [], "note": "", "error": f"Couldn't summarise: {type(exc).__name__}"}
-    return {"cohort": cohort, "sessions": sessions, "steps": steps}
+    from . import board  # late: board imports catalog and layers, as this module does
+
+    return {"cohort": cohort, "sessions": sessions, "steps": steps, "board": board.week_digest(cohort)}

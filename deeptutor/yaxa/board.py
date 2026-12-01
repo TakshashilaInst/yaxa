@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 import re
+import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, UploadFile
@@ -116,6 +117,27 @@ def _visible_comments(p: dict) -> list[dict]:
     """Comments that count and show: not hidden, and not replies under a hidden comment."""
     hidden = {c["id"] for c in p.get("comments", []) if c.get("hidden")}
     return [c for c in p.get("comments", []) if not c.get("hidden") and c.get("parent") not in hidden]
+
+
+def week_digest(cohort: str, now: float | None = None) -> dict:
+    """Faculty and email lines: this week's post count, top 3 by votes, and Asks nobody has answered.
+
+    Hidden posts and hidden comments never count. Only vote counts leave here, never voter ids.
+    """
+    now = time.time() if now is None else now
+    rows = [p for p in _load(cohort) if not p.get("hidden")]
+    week = [p for p in rows if _hours_old(p["created_at"], now) <= 7 * 24]
+    week.sort(key=lambda p: p["created_at"], reverse=True)  # newer first, so the stable sort keeps it on ties
+    week.sort(key=lambda p: len(p.get("votes", [])), reverse=True)
+    top = [{"title": p["title"], "author": p["author"], "category": p["category"], "votes": len(p.get("votes", []))}
+           for p in week[:3]]
+    unanswered = [
+        {"id": p["id"], "title": p["title"], "author": p["author"]}
+        for p in rows
+        if p["category"] == "ask" and _hours_old(p["created_at"], now) > 48
+        and not any(c["author_id"] != p["author_id"] for c in _visible_comments(p))
+    ]
+    return {"posts": len(week), "top": top, "unanswered_asks": unanswered}
 
 
 def _post_view(p: dict, v: community.Viewer, cache: dict | None = None) -> dict:

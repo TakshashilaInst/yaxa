@@ -539,3 +539,43 @@ def test_home_without_cohort_is_empty(monkeypatch):
     as_(monkeypatch, "loner")  # learner with no cohort
     store.save_user(store.load_user("loner", display_name="Loner"))
     assert asyncio.run(board.home(None)) == empty
+
+
+def _raw(cohort, rows):
+    community.update_json(board._path(cohort), lambda _old: rows)
+
+
+def _row(pid, hours, *, category="til", votes=(), author="asha", hidden=False, comments=()):
+    when = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
+    return {"id": pid, "category": category, "title": f"T {pid}", "body": "", "author_id": author, "author": author.title(),
+            "votes": list(votes), "created_at": when, "hidden": hidden, "comments": list(comments)}
+
+
+def _cm(cid, author, hidden=False):
+    return {"id": cid, "author_id": author, "hidden": hidden, "parent": None, "created_at": "2026-12-01T00:00:00+00:00"}
+
+
+def test_week_digest_unanswered_asks():
+    _raw("GCPP45", [
+        _row("a1", 49, category="ask"),                                            # listed
+        _row("a2", 49, category="ask", comments=[_cm("c1", "ravi")]),              # classmate replied
+        _row("a3", 49, category="ask", comments=[_cm("c2", "asha")]),              # author only: listed
+        _row("a4", 10, category="ask"),                                            # too new
+        _row("a5", 49, category="ask", hidden=True),                               # hidden
+        _row("a6", 49, category="ask", comments=[_cm("c3", "ravi", hidden=True)]), # hidden reply: listed
+        _row("a7", 49, category="til"),                                            # not an ask
+    ])
+    d = board.week_digest("GCPP45")
+    assert {a["id"] for a in d["unanswered_asks"]} == {"a1", "a3", "a6"}
+    assert set(d["unanswered_asks"][0]) == {"id", "title", "author"}
+
+
+def test_week_digest_top_three_counts_only():
+    _raw("GCPP45", [
+        _row("p1", 5, votes=["x", "y"]), _row("p2", 6, votes=["x"]), _row("p3", 7, votes=["x", "y", "z"]),
+        _row("p4", 8), _row("old", 24 * 8, votes=["x"] * 9), _row("h", 3, votes=["x"] * 9, hidden=True),
+    ])
+    d = board.week_digest("GCPP45")
+    assert d["posts"] == 4
+    assert [t["title"] for t in d["top"]] == ["T p3", "T p1", "T p2"]
+    assert d["top"][0]["votes"] == 3 and "x" not in json.dumps(d)

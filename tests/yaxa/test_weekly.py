@@ -127,3 +127,31 @@ def test_students_cannot_preview(monkeypatch):
     as_(monkeypatch, "asha")
     with pytest.raises(HTTPException):
         asyncio.run(weekly.preview("GCPP45", "sunday"))
+
+
+def _board_rows(titles):
+    from datetime import datetime, timedelta, timezone
+
+    from deeptutor.yaxa import board, community
+
+    now = datetime.now(timezone.utc)
+    rows = [{"id": f"p{i}", "category": "ask" if i == 0 else "til", "title": t, "body": "", "author_id": "asha", "author": "Asha",
+             "votes": ["v"] * (5 - i), "created_at": (now - timedelta(hours=60 if i == 0 else 2)).isoformat(timespec="seconds"),
+             "hidden": False, "comments": []} for i, t in enumerate(titles)]
+    community.update_json(board._path("GCPP45"), lambda _old: rows)
+
+
+def test_friday_email_has_board_line():
+    _board_rows(["Ask one", "Til two"])
+    text = weekly.compose("friday", schedule.load_cohort("GCPP45"))[0]["text"]
+    assert "Board: 2 posts this week; 1 Asks with no reply after 48 hours" in text
+    assert "/learn/board" in text
+
+
+def test_sunday_email_board_block_only_when_posts():
+    c = schedule.load_cohort("GCPP45")
+    assert "On the cohort board this week:" not in weekly.compose("sunday", c)[0]["text"]
+    _board_rows(["Ask one", "Til two", "Three", "Four"])
+    text = weekly.compose("sunday", c)[0]["text"]
+    assert "On the cohort board this week:\n- Ask one\n- Til two\n- Three\n" in text
+    assert "Four" not in text and "/learn/board" in text
