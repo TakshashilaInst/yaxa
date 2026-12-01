@@ -487,7 +487,14 @@ export interface BoardComment {
   id: string; parent: string | null; author: string; track: string | null; staff: boolean;
   profile_line: string; text: string; created_at: string; mine: boolean;
 }
-export interface BoardPostDetail extends BoardPost { thread: BoardComment[] }
+/** A post's page; `closed` is true when the cohort has finished and its board is read-only. */
+export interface BoardPostDetail extends BoardPost { closed: boolean; thread: BoardComment[] }
+/** The board's week for faculty (board.week_digest): counts and titles only, never voter ids. */
+export interface BoardWeekDigest {
+  posts: number;
+  top: { id: string; title: string; author: string; category: string; votes: number }[];
+  unanswered_asks: { id: string; title: string; author: string }[];
+}
 /** What the viewer has chosen about their profile line; `line` previews what would show. */
 export interface BoardMe { board_profile: boolean; board_asked: boolean; line: string }
 export interface BoardList { cohort: string; closed: boolean; posts: BoardPost[]; me: BoardMe }
@@ -691,7 +698,7 @@ export const yaxa = {
   stepApprove: (fw: string, n: number) => json<StepAdmin>(`/layers/admin/${encodeURIComponent(fw)}/${n}/approve`, send("POST")),
   stepUnpublish: (fw: string, n: number) => json<StepAdmin>(`/layers/admin/${encodeURIComponent(fw)}/${n}/unpublish`, send("POST")),
   sprintBrief: (cohort: string, refresh = false) =>
-    json<{ cohort: string; sessions: SprintSession[]; steps: SprintStep[] }>(`/sprint/brief?${new URLSearchParams({ cohort, refresh: String(refresh) })}`),
+    json<{ cohort: string; sessions: SprintSession[]; steps: SprintStep[]; board?: BoardWeekDigest }>(`/sprint/brief?${new URLSearchParams({ cohort, refresh: String(refresh) })}`),
   whatsNew: () => json<WhatsNew>("/whats-new"),
   whatsNewSeen: (area: "chat" | "discussion" | "board") => json<{ ok: boolean }>("/whats-new/seen", send("POST", { area })),
   aiKey: () => json<AiKey>("/me/ai-key"),

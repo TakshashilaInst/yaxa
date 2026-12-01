@@ -42,12 +42,13 @@ function Composer({ label, placeholder, onSend, onCancel, initial = "" }: {
   );
 }
 
-function Comment({ c, replies, pid, cohort, staff, names, now, onChange, onError }: {
-  c: BoardComment; replies?: BoardComment[]; pid: string; cohort?: string; staff: boolean;
+function Comment({ c, replies, pid, cohort, staff, closed, names, now, onChange, onError }: {
+  c: BoardComment; replies?: BoardComment[]; pid: string; cohort?: string; staff: boolean; closed: boolean;
   names: Record<string, string>; now: number; onChange: () => void; onError: (e: string) => void;
 }) {
   const [mode, setMode] = useState<"" | "edit" | "reply">("");
-  const fresh = now - new Date(c.created_at).getTime() < BOARD_EDIT_MS;
+  // a closed cohort's board is read-only: no replies or author edits; staff can still hide
+  const fresh = !closed && now - new Date(c.created_at).getTime() < BOARD_EDIT_MS;
   const run = (p: Promise<unknown>) => p.then(() => { setMode(""); onChange(); }).catch((e) => { onError(errText(e)); throw e; });
   return (
     <li className="yx-board-comment">
@@ -63,7 +64,7 @@ function Comment({ c, replies, pid, cohort, staff, names, now, onChange, onError
       )}
       {mode === "" && (
         <div className="yx-board-actions yx-board-small">
-          {!c.parent && <button type="button" className="yx-linklike" onClick={() => setMode("reply")}>Reply</button>}
+          {!c.parent && !closed && <button type="button" className="yx-linklike" onClick={() => setMode("reply")}>Reply</button>}
           {c.mine && fresh && <button type="button" className="yx-linklike yx-muted" onClick={() => setMode("edit")}>Edit</button>}
           {c.mine && fresh && (
             <button type="button" className="yx-linklike yx-muted"
@@ -78,7 +79,7 @@ function Comment({ c, replies, pid, cohort, staff, names, now, onChange, onError
       {(!!replies?.length || mode === "reply") && (
         <ul className="yx-board-replies">
           {replies?.map((r) => (
-            <Comment key={r.id} c={r} pid={pid} cohort={cohort} staff={staff} names={names} now={now} onChange={onChange} onError={onError} />
+            <Comment key={r.id} c={r} pid={pid} cohort={cohort} staff={staff} closed={closed} names={names} now={now} onChange={onChange} onError={onError} />
           ))}
           {mode === "reply" && (
             <li>
@@ -126,7 +127,7 @@ function PostPage() {
   const router = useRouter();
   const { pid } = useParams<{ pid: string }>();
   const { me, error: meError } = useMe();
-  const { staff, cohorts, cohort, setCohort, ready } = useBoardCohort(me);
+  const { staff, cohorts, cohort, setCohort, ready, none } = useBoardCohort(me);
   const [cats, setCats] = useState<BoardCategory[]>([]);
   const [post, setPost] = useState<BoardPostDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -152,6 +153,14 @@ function PostPage() {
   };
 
   if (meError) return <div className="yx"><FullPageMessage><p className="yx-error">{meError}</p></FullPageMessage></div>;
+  if (none) {
+    return (
+      <div className="yx"><FullPageMessage>
+        <p>No cohorts yet.</p>
+        <p><Link href="/learn">Go to my home page</Link></p>
+      </FullPageMessage></div>
+    );
+  }
   if (!me || (!post && !loadError)) return <div className="yx"><FullPageMessage><p className="yx-muted">Loading…</p></FullPageMessage></div>;
   if (!post) {
     return (
@@ -163,8 +172,9 @@ function PostPage() {
     );
   }
 
-  const fresh = now - new Date(post.created_at).getTime() < BOARD_EDIT_MS;
-  const canDelete = post.mine && (fresh || post.comments === 0);
+  // a closed cohort's board is read-only: no voting, commenting or author edits; staff can still hide and pin
+  const fresh = !post.closed && now - new Date(post.created_at).getTime() < BOARD_EDIT_MS;
+  const canDelete = !post.closed && post.mine && (fresh || post.comments === 0);
   const tops = post.thread.filter((c) => !c.parent);
   const repliesTo = (id: string) => post.thread.filter((c) => c.parent === id);
 
@@ -175,7 +185,7 @@ function PostPage() {
         <Crumbs items={[{ label: "Cohort board", href: boardHref }, { label: post.title.length > 40 ? `${post.title.slice(0, 39)}…` : post.title }]} />
         <article className="yx-card yx-board-post">
           <div className="yx-board-row is-head">
-            <VoteControl post={post} onVote={() => act(yaxa.boardVote(post.id, cohort).then((r) => setPost((p) => p && { ...p, ...r })), () => {})} />
+            <VoteControl post={post} disabled={post.closed} onVote={() => act(yaxa.boardVote(post.id, cohort).then((r) => setPost((p) => p && { ...p, ...r })), () => {})} />
             <div className="yx-board-main">
               <div className="yx-board-titleline">
                 {post.pinned && <span className="yx-board-pin">Pinned</span>}
@@ -227,15 +237,19 @@ function PostPage() {
           <h2 className="yx-board-thread-title">
             {post.comments ? `${post.comments} ${post.comments === 1 ? "comment" : "comments"}` : "No comments yet"}
           </h2>
-          <Composer label="Comment" placeholder="Add a comment" onSend={(t) => {
-            setError(null);
-            // keep the text in the box if posting fails
-            return yaxa.boardComment(post.id, t, null, cohort).then(load).catch((e) => { setError(errText(e)); throw e; });
-          }} />
+          {post.closed ? (
+            <p className="yx-muted">This cohort has finished, so its board is read-only.</p>
+          ) : (
+            <Composer label="Comment" placeholder="Add a comment" onSend={(t) => {
+              setError(null);
+              // keep the text in the box if posting fails
+              return yaxa.boardComment(post.id, t, null, cohort).then(load).catch((e) => { setError(errText(e)); throw e; });
+            }} />
+          )}
           {!!tops.length && (
             <ul className="yx-board-comments">
               {tops.map((c) => (
-                <Comment key={c.id} c={c} replies={repliesTo(c.id)} pid={post.id} cohort={cohort} staff={staff} names={names}
+                <Comment key={c.id} c={c} replies={repliesTo(c.id)} pid={post.id} cohort={cohort} staff={staff} closed={post.closed} names={names}
                   now={now} onChange={load} onError={setError} />
               ))}
             </ul>

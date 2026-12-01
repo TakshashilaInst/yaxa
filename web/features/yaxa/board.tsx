@@ -49,11 +49,14 @@ export function useBoardCohort(me: Me | null) {
   const staff = isStaff(me);
   const [cohorts, setCohorts] = useState<CohortRow[]>([]);
   const [picked, setPicked] = useState<string | undefined>(params.get("cohort") || undefined);
+  const [listed, setListed] = useState(false); // staff: the cohort list has come back (it may be empty)
   useEffect(() => {
     if (!staff) return;
-    yaxa.cohorts().then((c) => { setCohorts(c); setPicked((x) => x || c[0]?.code); }).catch(() => {});
+    yaxa.cohorts().then((c) => { setCohorts(c); setPicked((x) => x || c[0]?.code); }).catch(() => {}).finally(() => setListed(true));
   }, [staff]);
-  return { staff, cohorts, cohort: staff ? picked : undefined, setCohort: setPicked, ready: !!me && (!staff || !!picked) };
+  // `none`: staff and there is no cohort to open, so pages say so instead of loading forever
+  const none = staff && listed && !picked;
+  return { staff, cohorts, cohort: staff ? picked : undefined, setCohort: setPicked, ready: !!me && (!staff || !!picked), none };
 }
 
 export function CohortPicker({ cohorts, value, onChange }: { cohorts: CohortRow[]; value?: string; onChange: (code: string) => void }) {

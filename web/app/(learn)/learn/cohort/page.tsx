@@ -177,7 +177,7 @@ function CohortChat() {
         {staff && cohorts.length > 1 && (
           <label className="yx-meta" style={{ display: "inline-flex", gap: 8, alignItems: "center", margin: "4px 0 8px" }}>
             Cohort
-            <select value={cohortParam ?? ""} onChange={(e) => { setChannels(null); setPicked(e.target.value); }}>
+            <select value={cohortParam ?? ""} onChange={(e) => { setChannels(null); setMoved(false); setPicked(e.target.value); }}>
               {cohorts.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
             </select>
           </label>
@@ -188,7 +188,7 @@ function CohortChat() {
         <div className="yx-chat-tabs" role="tablist">
           {channels.map((c) => (
             <button key={c.id} type="button" role="tab" aria-selected={c.id === channel}
-              className={`yx-btn yx-btn-sm ${c.id === channel ? "yx-btn-primary" : "yx-btn-ghost"}`} onClick={() => { setMsgs([]); setChannel(c.id); }}>
+              className={`yx-btn yx-btn-sm ${c.id === channel ? "yx-btn-primary" : "yx-btn-ghost"}`} onClick={() => { setMsgs([]); setMoved(false); setChannel(c.id); }}>
               {c.name}
             </button>
           ))}
@@ -200,7 +200,9 @@ function CohortChat() {
           </p>
         )}
         <div className="yx-card yx-chat-box">
-          {!msgs.length && <p className="yx-muted">No messages yet. Say hello.</p>}
+          {!msgs.length && (
+            <p className="yx-muted">{cohortChannel && !staff ? "No messages here. The cohort talks on the board." : "No messages yet. Say hello."}</p>
+          )}
           <ul className="yx-chat-list">
             {msgs.map((m) => <Message key={m.id} m={m} channel={channel} now={now} onChange={reload} />)}
           </ul>

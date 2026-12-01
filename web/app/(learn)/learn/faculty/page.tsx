@@ -10,7 +10,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { FullPageMessage, LearnHeader, Thinking, useMe, firstModule, CountBadge, useWaiting } from "@/features/yaxa/common";
-import { yaxa, type CheckBriefSession, type CohortBrief, type CohortRow, type SprintSession, type SprintStep } from "@/lib/yaxa-api";
+import { errText, postHref } from "@/features/yaxa/board";
+import { yaxa, type BoardWeekDigest, type CheckBriefSession, type CohortBrief, type CohortRow, type SprintSession, type SprintStep } from "@/lib/yaxa-api";
 
 const PERIODS = [
   { days: 7, label: "Last 7 days" },
@@ -82,24 +83,71 @@ function WebinarPrep() {
   );
 }
 
-/** Start Saturday's argument early: post the debate question to the whole cohort's chat. */
+/**
+ * Start Saturday's argument early: post the debate question to the cohort board as a pinned Ask. If two
+ * posts are already pinned, the post stays up unpinned. (The cohort chat is read-only for learners now.)
+ */
 function PostDebate({ cohort, session, title, debate }: { cohort: string; session: string; title: string; debate: string }) {
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [pid, setPid] = useState("");
+  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const post = async () => {
-    setState("busy"); setError(null);
+    setState("busy"); setError(null); setNote("");
+    const heading = `For Saturday: ${(title || session).replace(/\s+/g, " ").trim()}`.slice(0, 120).trim();
+    let created: string;
     try {
-      await yaxa.chatSend(cohort, `For Saturday's ${session} (${title}), a question to argue about before we meet:\n\n${debate}`);
-      setState("done");
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); setState("idle"); }
+      created = (await yaxa.boardCreate({ category: "ask", title: heading, body: debate }, cohort)).id;
+    } catch (e) { setError(errText(e)); setState("idle"); return; }
+    setPid(created);
+    try {
+      await yaxa.boardPin(created, true, cohort);
+      setNote("Posted and pinned.");
+    } catch (e) {
+      const msg = errText(e);
+      setNote(/can be pinned/i.test(msg) ? "Posted. Two posts are already pinned, so this one isn't." : `Posted, but it couldn't be pinned: ${msg}`);
+    }
+    setState("done");
   };
   return (
     <p style={{ margin: "6px 0 0" }}>
       {state === "done"
-        ? <span className="yx-muted">Posted to the {cohort} chat. <Link href={`/learn/cohort?cohort=${encodeURIComponent(cohort)}`}>Open the chat</Link></span>
-        : <button className="yx-btn yx-btn-sm yx-btn-ghost" disabled={state === "busy"} onClick={post}>{state === "busy" ? "Posting…" : `Post it to the ${cohort} chat`}</button>}
+        ? <span className="yx-muted">{note} <Link href={postHref(pid, cohort)}>Open the post</Link></span>
+        : <button className="yx-btn yx-btn-sm yx-btn-ghost" disabled={state === "busy"} onClick={post}>{state === "busy" ? "Posting…" : `Post it to the ${cohort} board`}</button>}
       {error && <span className="yx-error" style={{ marginLeft: 8 }}>{error}</span>}
     </p>
+  );
+}
+
+/** This week on the cohort board, for faculty: how many posts, the top three, and Asks nobody has answered. */
+function BoardWeek({ cohort, board }: { cohort: string; board?: BoardWeekDigest }) {
+  if (!board || (!board.posts && !board.unanswered_asks.length)) return null;
+  const n = board.posts;
+  return (
+    <div className="yx-card" style={{ margin: "10px 0" }}>
+      <b>Board this week</b>
+      <p style={{ margin: "4px 0" }}>
+        {n ? `${n} ${n === 1 ? "post" : "posts"} in the last 7 days.` : "No new posts in the last 7 days."}{" "}
+        <Link href={`/learn/board?cohort=${encodeURIComponent(cohort)}`}>Open the board</Link>
+      </p>
+      {!!board.top.length && (
+        <ul style={{ margin: "4px 0 6px" }}>
+          {board.top.slice(0, 3).map((t) => (
+            <li key={t.id}><Link href={postHref(t.id, cohort)}>{t.title}</Link> <span className="yx-muted">· {t.author} · {t.votes} {t.votes === 1 ? "upvote" : "upvotes"}</span></li>
+          ))}
+        </ul>
+      )}
+      {!!board.unanswered_asks.length && (
+        <>
+          <b>Asks waiting over 48 hours</b>
+          <ul style={{ margin: "4px 0 6px" }}>
+            {board.unanswered_asks.map((a) => (
+              <li key={a.id}><Link href={postHref(a.id, cohort)}>{a.title}</Link> <span className="yx-muted">· {a.author}</span></li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -107,7 +155,7 @@ function PostDebate({ cohort, session, title, debate }: { cohort: string; sessio
 function SprintPrep() {
   const [cohorts, setCohorts] = useState<CohortRow[]>([]);
   const [cohort, setCohort] = useState("");
-  const [data, setData] = useState<{ cohort: string; sessions: SprintSession[]; steps: SprintStep[] } | null>(null);
+  const [data, setData] = useState<{ cohort: string; sessions: SprintSession[]; steps: SprintStep[]; board?: BoardWeekDigest } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -136,6 +184,7 @@ function SprintPrep() {
       </p>
       {error && <p className="yx-error">{error}</p>}
       {!shown && !error && <p className="yx-muted">Loading…</p>}
+      {shown && <BoardWeek cohort={shown.cohort} board={shown.board} />}
       {shown?.steps.map((st) => (
         <div key={st.framework} className="yx-card" style={{ margin: "10px 0" }}>
           <b>Brief step {st.step} · {st.title}</b> <span className="yx-muted">· {st.framework_title}</span>

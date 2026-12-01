@@ -38,6 +38,30 @@ function ProfileOptIn({ me, onChange }: { me: BoardMe; onChange: (m: BoardMe) =>
   );
 }
 
+/**
+ * The standing choice, so the profile line can be turned on or off at any time, not only when first asked.
+ * Hidden when the profile has no field or role, since there would be nothing to show.
+ */
+function ProfileToggle({ me, onChange }: { me: BoardMe; onChange: (m: BoardMe) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!me.line) return null;
+  const set = async (on: boolean) => {
+    setBusy(true); setError(null);
+    try { onChange(await yaxa.boardSetMe(on)); } catch (e) { setError(errText(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="yx-board-toggle yx-board-small">
+      <label className="yx-meta">
+        <input type="checkbox" checked={me.board_profile} disabled={busy} onChange={(e) => void set(e.target.checked)} />
+        {" "}Show my field and role next to my posts <span className="yx-muted">({me.line})</span>
+      </label>
+      {error && <p className="yx-error">{error}</p>}
+    </div>
+  );
+}
+
 function PostForm({ categories, cohort, me, onMe, onPosted, onCancel }: {
   categories: BoardCategory[]; cohort?: string; me: BoardMe;
   onMe: (m: BoardMe) => void; onPosted: (id: string) => void; onCancel: () => void;
@@ -132,7 +156,7 @@ function Board() {
   const router = useRouter();
   const params = useSearchParams();
   const { me, error: meError } = useMe();
-  const { staff, cohorts, cohort, setCohort, ready } = useBoardCohort(me);
+  const { staff, cohorts, cohort, setCohort, ready, none } = useBoardCohort(me);
   const [cats, setCats] = useState<BoardCategory[]>([]);
   const [data, setData] = useState<BoardList | null>(null);
   const [sort, setSort] = useState<"top" | "new">("top");
@@ -172,6 +196,14 @@ function Board() {
   }
 
   if (meError) return <div className="yx"><FullPageMessage><p className="yx-error">{meError}</p></FullPageMessage></div>;
+  if (none) {
+    return (
+      <div className="yx"><FullPageMessage>
+        <p>No cohorts yet.</p>
+        <p><Link href="/learn">Go to my home page</Link></p>
+      </FullPageMessage></div>
+    );
+  }
   if (!me || (!data && !loadError)) return <div className="yx"><FullPageMessage><p className="yx-muted">Loading…</p></FullPageMessage></div>;
   if (!data) {
     return (
@@ -201,6 +233,7 @@ function Board() {
           Ask the cohort, share what you found, plan a meetup. For a question about a session&apos;s readings, ask on the session page, where Yaxa and faculty answer.
         </p>
         {data.closed && <p className="yx-muted">{data.cohort} has finished, so its board is read-only.</p>}
+        <ProfileToggle me={data.me} onChange={(m) => { setData((d) => d && { ...d, me: m }); load(); }} />
 
         {writing && !data.closed && (
           <PostForm categories={cats} cohort={cohort} me={data.me}
