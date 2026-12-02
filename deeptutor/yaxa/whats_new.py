@@ -70,10 +70,12 @@ def _board(v: community.Viewer, cohort: str, since: str) -> tuple[int, int]:
             posts += 1
         visible = board._visible_comments(p)
         mine = {c["id"] for c in visible if c.get("author_id") == v.uid}
+        # threads I replied in: a later reply under the same comment is a reply to me too
+        joined = {c["parent"] for c in visible if c.get("author_id") == v.uid and c.get("parent")}
         for c in visible:
             if c.get("author_id") == v.uid or c.get("created_at", "") <= since:
                 continue
-            if p.get("author_id") == v.uid or c.get("parent") in mine:
+            if p.get("author_id") == v.uid or c.get("parent") in mine or c.get("parent") in joined:
                 replies += 1
     return posts, replies
 

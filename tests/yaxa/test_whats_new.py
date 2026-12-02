@@ -128,3 +128,18 @@ def test_whats_new_board_counts(monkeypatch):
     as_(monkeypatch, "ravi")
     assert news()["board_replies"] == 1  # asha replied to ravi's comment
     assert mine_c
+
+
+def test_board_reply_in_my_thread_counts(monkeypatch):
+    """A reply under a comment counts for everyone who already replied there, not only the comment's author."""
+    from deeptutor.yaxa import board
+    as_(monkeypatch, "ravi")
+    p = board_post("Ravi's")
+    c = asyncio.run(board.add_comment(p["id"], board.NewComment(text="first"), None))
+    as_(monkeypatch, "asha")
+    asyncio.run(board.add_comment(p["id"], board.NewComment(text="@Ravi agreed", parent=c["id"]), None))
+    seen("board")
+    as_(monkeypatch, "ravi")
+    asyncio.run(board.add_comment(p["id"], board.NewComment(text="@Asha thanks", parent=c["id"]), None))
+    as_(monkeypatch, "asha")
+    assert news()["board_replies"] == 1

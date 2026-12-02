@@ -25,7 +25,7 @@ function Composer({ label, placeholder, onSend, onCancel, initial = "" }: {
   const [busy, setBusy] = useState(false);
   return (
     <div className="yx-disc-compose yx-board-compose">
-      <textarea rows={3} value={text} maxLength={MAX_COMMENT} placeholder={placeholder} aria-label={placeholder}
+      <textarea rows={3} value={text} maxLength={MAX_COMMENT} placeholder={placeholder} aria-label={placeholder} autoFocus={!!initial}
         onChange={(e) => setText(e.target.value)} />
       <div className="yx-board-actions">
         <button type="button" className="yx-btn yx-btn-primary yx-btn-sm" disabled={busy || !text.trim()}
@@ -42,11 +42,13 @@ function Composer({ label, placeholder, onSend, onCancel, initial = "" }: {
   );
 }
 
-function Comment({ c, replies, pid, cohort, staff, closed, names, now, onChange, onError }: {
+function Comment({ c, replies, pid, cohort, staff, closed, names, now, onChange, onError, onReplyTo }: {
   c: BoardComment; replies?: BoardComment[]; pid: string; cohort?: string; staff: boolean; closed: boolean;
   names: Record<string, string>; now: number; onChange: () => void; onError: (e: string) => void;
+  onReplyTo?: (author: string) => void;  // set on a reply: replying to it adds to the same thread (two levels only)
 }) {
   const [mode, setMode] = useState<"" | "edit" | "reply">("");
+  const [prefix, setPrefix] = useState("");
   // a closed cohort's board is read-only: no replies or author edits; staff can still hide
   const fresh = !closed && now - new Date(c.created_at).getTime() < BOARD_EDIT_MS;
   const run = (p: Promise<unknown>) => p.then(() => { setMode(""); onChange(); }).catch((e) => { onError(errText(e)); throw e; });
@@ -64,7 +66,10 @@ function Comment({ c, replies, pid, cohort, staff, closed, names, now, onChange,
       )}
       {mode === "" && (
         <div className="yx-board-actions yx-board-small">
-          {!c.parent && !closed && <button type="button" className="yx-linklike" onClick={() => setMode("reply")}>Reply</button>}
+          {!closed && (
+            <button type="button" className="yx-linklike"
+              onClick={() => (c.parent ? onReplyTo?.(c.author) : (setPrefix(""), setMode("reply")))}>Reply</button>
+          )}
           {c.mine && fresh && <button type="button" className="yx-linklike yx-muted" onClick={() => setMode("edit")}>Edit</button>}
           {c.mine && fresh && (
             <button type="button" className="yx-linklike yx-muted"
@@ -79,11 +84,12 @@ function Comment({ c, replies, pid, cohort, staff, closed, names, now, onChange,
       {(!!replies?.length || mode === "reply") && (
         <ul className="yx-board-replies">
           {replies?.map((r) => (
-            <Comment key={r.id} c={r} pid={pid} cohort={cohort} staff={staff} closed={closed} names={names} now={now} onChange={onChange} onError={onError} />
+            <Comment key={r.id} c={r} pid={pid} cohort={cohort} staff={staff} closed={closed} names={names} now={now} onChange={onChange} onError={onError}
+              onReplyTo={(who) => { setPrefix(`@${who.split(" ")[0]} `); setMode("reply"); }} />
           ))}
           {mode === "reply" && (
             <li>
-              <Composer label="Reply" placeholder={`Reply to ${c.author}`} onCancel={() => setMode("")}
+              <Composer key={prefix} label="Reply" placeholder={`Reply to ${c.author}`} initial={prefix} onCancel={() => setMode("")}
                 onSend={(t) => run(yaxa.boardComment(pid, t, c.id, cohort))} />
             </li>
           )}
