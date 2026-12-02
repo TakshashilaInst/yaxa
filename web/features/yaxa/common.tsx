@@ -5,7 +5,7 @@
  * the rotating "thinking" line.
  */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ClipboardList, LayoutDashboard, Library, LogOut, Menu, Users, X } from "lucide-react";
 
@@ -14,6 +14,16 @@ import { yaxa, type Avatar as AvatarSpec, type Me } from "@/lib/yaxa-api";
 
 // ------------------------------------------------------------ class questions waiting for faculty
 /** How many class questions no faculty member has handled yet (0 for students, or on error). */
+/** New posts and replies to me on my cohort board since I last opened it (learners in a cohort). */
+export function useBoardNew(on: boolean) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    yaxa.whatsNew().then((w) => setN((w.board_posts ?? 0) + (w.board_replies ?? 0))).catch(() => {});
+  }, [on]);
+  return n;
+}
+
 export function useWaiting(staff: boolean) {
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -90,6 +100,9 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const waiting = useWaiting(!!me && (me.is_admin || me.role === "faculty") && !me.in_demo_session);
+  // the board page marks everything seen, so no count while you're on it
+  const onBoard = (usePathname() ?? "").startsWith("/learn/board");
+  const boardNew = useBoardNew(!!me && !!me.enrolments.length && !onBoard);
   const exitDemo = async () => {
     await yaxa.demoExit();
     router.push("/learn/demo");
@@ -108,7 +121,7 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
         {me && (
           <button type="button" className="yx-menu-btn" aria-expanded={menuOpen} aria-controls="yx-nav" onClick={() => setMenuOpen((x) => !x)}>
             {menuOpen ? <X size={18} /> : <Menu size={18} />}<span>Menu</span>
-            {!menuOpen && <CountBadge n={waiting} label="class questions waiting" />}
+            {!menuOpen && <CountBadge n={waiting + (onBoard ? 0 : boardNew)} label="waiting for you" />}
           </button>
         )}
         {me && (
@@ -117,7 +130,7 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
             {me.is_admin || me.role === "faculty"
               ? <Link href="/learn/faculty">Cohort brief<CountBadge n={waiting} label="class questions waiting" /></Link>
               : <Link href="/learn/brief">My brief</Link>}
-            <Link href="/learn/board">Cohort board</Link>
+            <Link href="/learn/board">Cohort board<CountBadge n={onBoard ? 0 : boardNew} label="new on the cohort board" /></Link>
             <Link href="/learn/progress" className="yx-nav-extra">My course so far</Link>
             <Link href="/learn/how-it-works">How Yaxa works</Link>
           </nav>

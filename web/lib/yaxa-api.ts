@@ -500,6 +500,7 @@ export interface BoardMe { board_profile: boolean; board_asked: boolean; line: s
 export interface BoardList { cohort: string; closed: boolean; posts: BoardPost[]; me: BoardMe }
 export interface BoardHome {
   cohort: string | null; pinned: BoardPost[]; top: BoardPost[];
+  open_asks: BoardPost[];  // classmates' Asks with no reply yet (at most 2), not repeated in `top`
   sessions: { questions: number; waiting: number; links: { module: string; session: string }[] };
 }
 

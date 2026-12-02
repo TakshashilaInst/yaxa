@@ -29,6 +29,7 @@ router = APIRouter()
 IST = timezone(timedelta(hours=5, minutes=30))
 HOME_TOP = 4
 HOME_MAX_AGE_DAYS = 21
+HOME_OPEN_ASKS = 2  # classmates' Asks with no reply yet, shown on Home so someone answers them
 MAX_TITLE = 120
 MAX_BODY = 3000
 MAX_COMMENT = 2000
@@ -234,7 +235,8 @@ def _week_sessions(v: community.Viewer) -> list[tuple[str, str]]:
 async def home(cohort: str | None = None) -> dict:
     v = community.viewer(cohort)
     if not v.cohort:  # staff with no enrolment, or a learner not yet in a cohort: nothing to show, not an error
-        return {"cohort": None, "pinned": [], "top": [], "sessions": {"questions": 0, "waiting": 0, "links": []}}
+        return {"cohort": None, "pinned": [], "top": [], "open_asks": [],
+                "sessions": {"questions": 0, "waiting": 0, "links": []}}
     code = v.require_cohort().code
     rows = [p for p in _load(code) if not p.get("hidden")]
     now = datetime.now(timezone.utc).timestamp()
@@ -242,12 +244,18 @@ async def home(cohort: str | None = None) -> dict:
     cache: dict = {}
     pinned = sorted((p for p in rows if p.get("pinned")), key=lambda p: _rank(p, now, gravity), reverse=True)
     recent = [p for p in rows if not p.get("pinned") and _hours_old(p["created_at"], now) <= HOME_MAX_AGE_DAYS * 24]
+    # unanswered Asks from classmates get their own "waiting for an answer" lines, so they leave the top list
+    asks = sorted((p for p in recent if p["category"] == "ask" and p["author_id"] != v.uid and not _visible_comments(p)),
+                  key=lambda p: p["created_at"], reverse=True)[:HOME_OPEN_ASKS]
+    asked = {p["id"] for p in asks}
+    recent = [p for p in recent if p["id"] not in asked]
     recent.sort(key=lambda p: _rank(p, now, gravity), reverse=True)
     week = _week_sessions(v)
     summary = discussion.week_summary(v, [s for _, s in week])
     return {"cohort": code,
             "pinned": [_post_view(p, v, cache) for p in pinned],
             "top": [_post_view(p, v, cache) for p in recent[:HOME_TOP]],
+            "open_asks": [_post_view(p, v, cache) for p in asks],
             "sessions": {"questions": summary["questions"], "waiting": summary["waiting"],
                          "links": [{"module": m, "session": s} for m, s in week if summary["by_session"].get(s)]}}
 

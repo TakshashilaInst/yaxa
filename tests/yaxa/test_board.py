@@ -533,7 +533,7 @@ def test_home_no_sessions_this_week(monkeypatch):
 
 
 def test_home_without_cohort_is_empty(monkeypatch):
-    empty = {"cohort": None, "pinned": [], "top": [], "sessions": {"questions": 0, "waiting": 0, "links": []}}
+    empty = {"cohort": None, "pinned": [], "top": [], "open_asks": [], "sessions": {"questions": 0, "waiting": 0, "links": []}}
     as_(monkeypatch, "prof", staff=True)  # staff with no enrolment and no ?cohort=
     assert asyncio.run(board.home(None)) == empty
     as_(monkeypatch, "loner")  # learner with no cohort
@@ -680,3 +680,27 @@ def test_edited_flag(monkeypatch):
     assert listing()["posts"][0]["edited"] is False
     asyncio.run(board.edit_post(p["id"], board.EditPost(title="Typo here"), None))
     assert listing()["posts"][0]["edited"] is True
+
+
+def test_home_open_asks(monkeypatch):
+    """Unanswered Asks from classmates, newest first, at most 2, and not repeated in the top list."""
+    as_(monkeypatch, "asha")
+    mine = post(category="ask", title="My own Ask")["id"]
+    as_(monkeypatch, "ravi")
+    old = post(category="ask", title="Old Ask")["id"]
+    answered = post(category="ask", title="Answered Ask")["id"]
+    a2 = post(category="ask", title="Second Ask")["id"]
+    a3 = post(category="ask", title="Third Ask")["id"]
+    backdate("GCPP45", old, 22 * 24)  # too old for Home
+    backdate("GCPP45", a2, 1)  # posts made in the same second would tie
+    as_(monkeypatch, "asha")
+    comment(answered, "Try the CAG report")
+    h = asyncio.run(board.home(None))
+    assert [p["id"] for p in h["open_asks"]] == [a3, a2]
+    top = [p["id"] for p in h["top"]]
+    assert a3 not in top and a2 not in top and mine in top and answered in top
+
+
+def test_home_open_asks_empty_without_cohort(monkeypatch):
+    as_(monkeypatch, "loner")
+    assert asyncio.run(board.home(None))["open_asks"] == []

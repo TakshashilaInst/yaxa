@@ -30,6 +30,7 @@ import {
   type FacultyView,
   type BoardCategory,
   type BoardHome,
+  type BoardPost,
   type Me,
 } from "@/lib/yaxa-api";
 
@@ -129,6 +130,25 @@ function SessionQuestions({ s }: { s: BoardHome["sessions"] }) {
   );
 }
 
+/** Classmates' Asks nobody has answered yet: a direct invitation to reply, above the ranked list. */
+function OpenAsks({ asks, cohort }: { asks: BoardPost[]; cohort?: string }) {
+  if (!asks.length) return null;
+  const q = cohort ? `?cohort=${encodeURIComponent(cohort)}` : "";
+  return (
+    <div className="yx-board-asks">
+      <p className="yx-board-asks-head">Waiting for an answer</p>
+      <ul>
+        {asks.map((a) => (
+          <li key={a.id}>
+            <span className="yx-muted">{a.author.split(" ")[0]} asked </span>
+            <Link href={`/learn/board/${a.id}${q}`}>{a.title}</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Pinned posts and the top 4 from the last 21 days, a Post button and "See all". Nothing without a cohort. */
 function BoardPanel({ home, categories, me }: { home: BoardHome | null; categories: BoardCategory[]; me: Me }) {
   if (!home?.cohort) return null;
@@ -143,11 +163,12 @@ function BoardPanel({ home, categories, me }: { home: BoardHome | null; categori
         <h2 className="yx-section-title" id="board-title">Cohort board</h2>
         <Link href={`/learn/board?new=1${q ? `&${q}` : ""}`} className="yx-btn yx-btn-primary yx-btn-sm">Post</Link>
       </div>
+      <OpenAsks asks={home.open_asks ?? []} cohort={cohort} />
       {posts.length ? (
         <ul className="yx-board-list yx-card">
           {posts.map((p) => <PostRow key={p.id} post={p} categories={categories} names={names} cohort={cohort} />)}
         </ul>
-      ) : (
+      ) : home.open_asks?.length ? null : (
         <p className="yx-muted">Nothing on the board yet. Ask the cohort something, share a resource, or plan a meetup.</p>
       )}
       <p className="yx-board-seeall"><Link href={`/learn/board${q ? `?${q}` : ""}`}>See all posts on the {home.cohort} board →</Link></p>
@@ -314,12 +335,14 @@ export default function LearnHome() {
         <AnnouncementStrip list={news} />
 
         {!enrolled && <EnrolPicker onDone={reload} />}
-        <ThisWeek week={week} />
+        {/* the week and the cohort board side by side on a wide screen, so the board is seen without scrolling */}
+        <div className={week?.cohort && board?.cohort ? "yx-home-pair" : undefined}>
+          <ThisWeek week={week} />
+          <BoardPanel home={board} categories={boardCats} me={me} />
+        </div>
         {enrolled && !week?.cohort && fresh && (
           <p className="yx-lede">Open a module below to start. Each week follows the same rhythm: Learn and Check for each session, one step of your policy brief, then the live session.</p>
         )}
-
-        <BoardPanel home={board} categories={boardCats} me={me} />
 
         {enrolled && (
           <WaysToLearn week={week} due={due} faculty={faculty} firstModule={me.allowed_modules[0]} cohort={week?.cohort ?? news?.cohort} />

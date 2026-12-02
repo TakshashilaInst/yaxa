@@ -683,6 +683,14 @@ a.yx-card:hover, a.yx-carry:hover, a.yx-module-link:hover { background: var(--yx
 .yx .yx-board-empty { margin: 16px 0; }
 .yx .yx-board-seeall { margin: 10px 0 0; font-size: 15px; }
 .yx .yx-board-sessions { margin: 8px 0 0; font-size: 15px; }
+.yx .yx-board-asks { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--yx-saffron); }
+.yx .yx-board-asks-head { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.yx .yx-board-asks ul { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+.yx .yx-board-asks li { margin: 4px 0; }
+@media (min-width: 900px) {
+  .yx .yx-home-pair { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 36px; align-items: start; }
+  .yx .yx-home-pair > .yx-home-section .yx-grid { grid-template-columns: 1fr; }
+}
 .yx .yx-board-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .yx .yx-board-small { font-size: 13.5px; }
 /* post form and edit form */
