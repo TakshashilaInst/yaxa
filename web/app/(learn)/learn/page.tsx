@@ -78,10 +78,10 @@ function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** One line: new posts and replies on the cohort board, new messages in track chats, replies to my questions. */
+/** One line: new posts and replies on the cohort board, replies to my questions. */
 function NewSince({ news }: { news: WhatsNew | null }) {
   const board = (news?.board_posts ?? 0) + (news?.board_replies ?? 0);
-  if (!news?.cohort || !(news.chat || news.discussion || board)) return null;
+  if (!news?.cohort || !(news.discussion || board)) return null;
   const where = news.discussion_where[0];
   const boardText = [
     news.board_posts ? `${plural(news.board_posts, "new post", "new posts")}` : "",
@@ -93,9 +93,7 @@ function NewSince({ news }: { news: WhatsNew | null }) {
       {!!board && (
         <Link href="/learn/board" onClick={() => { yaxa.whatsNewSeen("board").catch(() => {}); }}>{boardText}</Link>
       )}
-      {!!board && !!news.chat && " · "}
-      {!!news.chat && <Link href="/learn/cohort">{plural(news.chat, "message", "messages")} in the cohort chat</Link>}
-      {(!!board || !!news.chat) && !!news.discussion && " · "}
+      {!!board && !!news.discussion && " · "}
       {!!news.discussion && where && (
         <Link href={where.module ? `/learn/module/${encodeURIComponent(where.module)}#${where.session}` : "/learn"}
           onClick={() => { yaxa.whatsNewSeen("discussion").catch(() => {}); }}>

@@ -117,7 +117,7 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
             {me.is_admin || me.role === "faculty"
               ? <Link href="/learn/faculty">Cohort brief<CountBadge n={waiting} label="class questions waiting" /></Link>
               : <Link href="/learn/brief">My brief</Link>}
-            <Link href="/learn/cohort">Cohort chat</Link>
+            <Link href="/learn/board">Cohort board</Link>
             <Link href="/learn/progress" className="yx-nav-extra">My course so far</Link>
             <Link href="/learn/how-it-works">How Yaxa works</Link>
           </nav>

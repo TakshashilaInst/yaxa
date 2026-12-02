@@ -66,7 +66,6 @@ export function WaysToLearn({ week, due, faculty, firstModule, cohort }: {
         { label: "Class questions", href: firstModule ? `/learn/module/${encodeURIComponent(firstModule)}` : undefined, when: "Under any session: ask, Yaxa drafts an answer, faculty confirm or correct it." },
         ...(cohort ? [
           { label: `${cohort} board`, href: "/learn/board", when: "The whole cohort: ask, share a resource or something you wrote, plan a meetup." },
-          { label: `${cohort} chat`, href: "/learn/cohort", when: "Quick messages with your track. The cohort channel's earlier messages stay readable." },
         ] : []),
       ],
     },

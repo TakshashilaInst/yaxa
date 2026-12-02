@@ -31,6 +31,12 @@ def _tmp_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     catalog.get_catalog(fresh=True)
 
 
+@pytest.fixture
+def open_chat(monkeypatch):
+    """The chat mechanics (edits, limits, hiding) as they worked before learners moved to the board."""
+    monkeypatch.setattr(chat, "_learners_on_board", lambda v: None)
+
+
 def as_(monkeypatch, uid, staff=False):
     monkeypatch.setattr(community, "_me", lambda: (SimpleNamespace(id=uid, is_admin=staff), store.load_user(uid)))
 
@@ -54,7 +60,7 @@ def test_channels_by_track(monkeypatch):
     assert [c["id"] for c in asyncio.run(chat.channels("GCPP45"))] == ["GCPP45", "GCPP45.APP", "GCPP45.TP", "GCPP45.DFA"]
 
 
-def test_other_track_and_other_cohort_are_403(monkeypatch):
+def test_other_track_and_other_cohort_are_403(monkeypatch, open_chat):
     as_(monkeypatch, "ravi")
     for ch in ("GCPP45.DFA", "GCPP46", "GCPP46.DFA"):
         with pytest.raises(HTTPException) as e:
@@ -64,7 +70,7 @@ def test_other_track_and_other_cohort_are_403(monkeypatch):
             say(ch, "hi")
 
 
-def test_post_read_and_after(monkeypatch):
+def test_post_read_and_after(monkeypatch, open_chat):
     as_(monkeypatch, "asha")
     m1 = say("GCPP45.DFA", "Anyone doing the CS12 reading together?")
     as_(monkeypatch, "prof", staff=True)
@@ -79,7 +85,7 @@ def test_post_read_and_after(monkeypatch):
     assert read("GCPP46")["messages"] == []
 
 
-def test_edit_window_and_staff_hide(monkeypatch):
+def test_edit_window_and_staff_hide(monkeypatch, open_chat):
     as_(monkeypatch, "asha")
     m = say("GCPP45.DFA", "typo hre")
     asyncio.run(chat.edit("GCPP45.DFA", m["id"], chat.Text(text="typo here")))
@@ -98,7 +104,7 @@ def test_edit_window_and_staff_hide(monkeypatch):
     assert read("GCPP45.DFA")["messages"] == []
 
 
-def test_closed_rate_limit_and_length(monkeypatch):
+def test_closed_rate_limit_and_length(monkeypatch, open_chat):
     as_(monkeypatch, "asha")
     monkeypatch.setattr(chat, "PER_HOUR", 2)
     say("GCPP45.DFA", "one")
@@ -118,12 +124,12 @@ def test_closed_rate_limit_and_length(monkeypatch):
     assert e.value.status_code == 403
 
 
-def test_cohort_chat_read_only_for_learners(monkeypatch):
+def test_every_channel_read_only_for_learners(monkeypatch):
     as_(monkeypatch, "asha")
-    with pytest.raises(HTTPException) as e:
-        say("GCPP45", "hello")
-    assert e.value.status_code == 403 and "board" in e.value.detail
-    assert say("GCPP45.DFA", "hello")["text"] == "hello"
-    assert read("GCPP45")["moved_to_board"] is True and read("GCPP45.DFA")["moved_to_board"] is False
+    for ch in ("GCPP45", "GCPP45.DFA"):
+        with pytest.raises(HTTPException) as e:
+            say(ch, "hello")
+        assert e.value.status_code == 403 and "board" in e.value.detail
+        assert read(ch)["moved_to_board"] is True
     as_(monkeypatch, "prof", staff=True)
     assert say("GCPP45", "welcome", "GCPP45")["text"] == "welcome"

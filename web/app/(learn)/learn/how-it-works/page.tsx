@@ -71,7 +71,7 @@ function HowItWorks() {
             <li><b>Hear different views:</b> ask an AI based on Nitin, Anupam or Pranay&apos;s public writing, or put one question to a panel of two or three of them, who respond to each other.</li>
             <li><b>Test yourself:</b> the session checks, and practice questions that come back just as you&apos;re about to forget.</li>
             <li><b>Apply it:</b> your policy brief, and five-day policy simulations where you take a role and Yaxa plays everyone else.</li>
-            <li><b>Ask people:</b> class questions under each session, which faculty confirm or correct, and your cohort chat.</li>
+            <li><b>Ask people:</b> class questions under each session, which faculty confirm or correct, and the cohort board.</li>
           </ul>
         </aside>
 

@@ -85,7 +85,7 @@ function WebinarPrep() {
 
 /**
  * Start Saturday's argument early: post the debate question to the cohort board as a pinned Ask. If two
- * posts are already pinned, the post stays up unpinned. (The cohort chat is read-only for learners now.)
+ * posts are already pinned, the post stays up unpinned. (Chat is retired; the cohort talks on the board.)
  */
 function PostDebate({ cohort, session, title, debate }: { cohort: string; session: string; title: string; debate: string }) {
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");

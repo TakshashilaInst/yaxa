@@ -100,7 +100,7 @@ export default function FacultyDiscussion() {
             </label>
           )}
           {items && <span className="yx-muted" style={{ fontSize: 15 }}>{waiting} waiting for faculty · {shown.length} in all</span>}
-          <Link href={`/learn/cohort?cohort=${encodeURIComponent(cohort)}`}>Open {cohort} chat →</Link>
+          <Link href={`/learn/board?cohort=${encodeURIComponent(cohort)}`}>Open {cohort} board →</Link>
         </div>
         {items && !shown.length && <p className="yx-muted">No questions yet.</p>}
         <ul className="yx-disc-list">{shown.map((t) => <Item key={t.id} t={t} cohort={cohort} reload={load} />)}</ul>

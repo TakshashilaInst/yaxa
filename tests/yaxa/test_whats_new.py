@@ -49,12 +49,10 @@ def seen(area):
 def test_counts_others_messages_in_my_channels_only(monkeypatch):
     as_(monkeypatch, "prof", staff=True)
     say("GCPP45", "hello all", "GCPP45")  # the cohort channel is staff-only for writing now
-    as_(monkeypatch, "ravi")
-    say("GCPP45.TP", "tp only")
+    say("GCPP45.TP", "tp only", "GCPP45")
     as_(monkeypatch, "asha")
-    say("GCPP45.DFA", "my own message")
     n = news()
-    assert n["chat"] == 1  # the staff cohort message; not TP's channel, not her own
+    assert n["chat"] == 1  # the staff cohort message; not TP's channel
     assert n["cohort"] == "GCPP45"
 
 

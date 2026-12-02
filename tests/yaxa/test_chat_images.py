@@ -26,6 +26,7 @@ def _tmp_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         u = store.load_user(uid, display_name=uid.title())
         u.enrolments = [store.Enrolment(programme="GCPP", track=track, cohort="GCPP45")]
         store.save_user(u)
+    monkeypatch.setattr(chat, "_learners_on_board", lambda v: None)  # image mechanics, from before learners moved to the board
     yield
     catalog.get_catalog(fresh=True)
 

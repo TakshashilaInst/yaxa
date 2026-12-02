@@ -70,13 +70,13 @@ def _open(channel: str, cohort: str | None, *, write: bool = False) -> community
     if write and v.cohort and v.cohort.closed:
         raise HTTPException(403, f"{v.cohort.code} is closed; its chat is read-only")
     if write:
-        _cohort_channel_open(channel, v)
+        _learners_on_board(v)
     return v
 
 
-def _cohort_channel_open(channel: str, v: community.Viewer) -> None:
-    # the cohort now talks on the board; its channel stays readable, and staff can still post
-    if "." not in channel and not v.staff:
+def _learners_on_board(v: community.Viewer) -> None:
+    # the cohort talks on the board now: every chat channel (cohort and track) is read-only for learners
+    if not v.staff:
         raise HTTPException(403, "The cohort now talks on the board")
 
 
@@ -98,7 +98,7 @@ async def messages(channel: str, after: str = "", cohort: str | None = None) -> 
         idx = next((i for i, m in enumerate(rows) if m["id"] == after), None)
         rows = rows[idx + 1:] if idx is not None else rows
     return {"messages": [_view(m, v) for m in rows[-PAGE:]], "closed": bool(v.cohort and v.cohort.closed), "me": v.uid,
-            "moved_to_board": bool(v.cohort) and channel == v.cohort.code}
+            "moved_to_board": bool(v.cohort)}
 
 
 @router.post("/chat/{channel}")
@@ -147,7 +147,7 @@ async def edit(channel: str, mid: str, body: Text, cohort: str | None = None) ->
 @router.delete("/chat/{channel}/{mid}")
 async def remove(channel: str, mid: str, cohort: str | None = None) -> dict:
     v = _open(channel, cohort)
-    _cohort_channel_open(channel, v)
+    _learners_on_board(v)
     _change(channel, mid, v, lambda m: m.update(hidden=True))
     return {"ok": True}
 
