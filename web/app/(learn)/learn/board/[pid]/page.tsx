@@ -54,7 +54,7 @@ function Comment({ c, replies, pid, cohort, staff, closed, names, now, onChange,
     <li className="yx-board-comment">
       <div className="yx-board-meta">
         <Byline author={c.author} staff={c.staff} track={c.track} profileLine={c.profile_line} names={names} />
-        {" · "}{age(c.created_at, now)}
+        {" · "}{age(c.created_at, now)}{c.edited ? " · edited" : ""}
       </div>
       {mode === "edit" ? (
         <Composer label="Save" placeholder="Edit your comment" initial={c.text} onCancel={() => setMode("")}
@@ -127,7 +127,7 @@ function PostPage() {
   const router = useRouter();
   const { pid } = useParams<{ pid: string }>();
   const { me, error: meError } = useMe();
-  const { staff, cohorts, cohort, setCohort, ready, none } = useBoardCohort(me);
+  const { staff, cohorts, cohort, setCohort, ready, none, listError } = useBoardCohort(me);
   const [cats, setCats] = useState<BoardCategory[]>([]);
   const [post, setPost] = useState<BoardPostDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -156,7 +156,7 @@ function PostPage() {
   if (none) {
     return (
       <div className="yx"><FullPageMessage>
-        <p>No cohorts yet.</p>
+        <p>{listError ?? "No cohorts yet."}</p>
         <p><Link href="/learn">Go to my home page</Link></p>
       </FullPageMessage></div>
     );
@@ -198,7 +198,7 @@ function PostPage() {
                   <h1 className="yx-board-post-title">{post.title}</h1>
                   <div className="yx-board-meta">
                     <Byline author={post.author} staff={post.staff} track={post.track} profileLine={post.profile_line} names={names} />
-                    {" · "}{age(post.created_at, now)}
+                    {" · "}{age(post.created_at, now)}{post.edited ? " · edited" : ""}
                   </div>
                   {post.body && <div className="yx-disc-text yx-board-body"><LinkedText text={post.body} /></div>}
                   {post.image && (

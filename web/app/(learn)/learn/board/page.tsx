@@ -45,7 +45,7 @@ function ProfileOptIn({ me, onChange }: { me: BoardMe; onChange: (m: BoardMe) =>
 function ProfileToggle({ me, onChange }: { me: BoardMe; onChange: (m: BoardMe) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!me.line) return null;
+  if (!me.line || !me.board_asked) return null; // until they've answered the one-time offer, that offer is the control
   const set = async (on: boolean) => {
     setBusy(true); setError(null);
     try { onChange(await yaxa.boardSetMe(on)); } catch (e) { setError(errText(e)); }
@@ -156,7 +156,7 @@ function Board() {
   const router = useRouter();
   const params = useSearchParams();
   const { me, error: meError } = useMe();
-  const { staff, cohorts, cohort, setCohort, ready, none } = useBoardCohort(me);
+  const { staff, cohorts, cohort, setCohort, ready, none, listError } = useBoardCohort(me);
   const [cats, setCats] = useState<BoardCategory[]>([]);
   const [data, setData] = useState<BoardList | null>(null);
   const [sort, setSort] = useState<"top" | "new">("top");
@@ -199,7 +199,7 @@ function Board() {
   if (none) {
     return (
       <div className="yx"><FullPageMessage>
-        <p>No cohorts yet.</p>
+        <p>{listError ?? "No cohorts yet."}</p>
         <p><Link href="/learn">Go to my home page</Link></p>
       </FullPageMessage></div>
     );

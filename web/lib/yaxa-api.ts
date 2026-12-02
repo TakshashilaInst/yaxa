@@ -480,12 +480,12 @@ export interface ChatPage { messages: ChatMessage[]; closed: boolean; me: string
 export interface BoardCategory { code: string; label: string; hint: string }
 export interface BoardPost {
   id: string; category: string; title: string; body: string; image: string;
-  author: string; track: string | null; staff: boolean; profile_line: string; created_at: string;
+  author: string; track: string | null; staff: boolean; profile_line: string; created_at: string; edited: boolean;
   votes: number; i_voted: boolean; mine: boolean; pinned: boolean; comments: number;
 }
 export interface BoardComment {
   id: string; parent: string | null; author: string; track: string | null; staff: boolean;
-  profile_line: string; text: string; created_at: string; mine: boolean;
+  profile_line: string; text: string; created_at: string; edited: boolean; mine: boolean;
 }
 /** A post's page; `closed` is true when the cohort has finished and its board is read-only. */
 export interface BoardPostDetail extends BoardPost { closed: boolean; thread: BoardComment[] }

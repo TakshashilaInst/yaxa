@@ -50,13 +50,16 @@ export function useBoardCohort(me: Me | null) {
   const [cohorts, setCohorts] = useState<CohortRow[]>([]);
   const [picked, setPicked] = useState<string | undefined>(params.get("cohort") || undefined);
   const [listed, setListed] = useState(false); // staff: the cohort list has come back (it may be empty)
+  const [listError, setListError] = useState<string | null>(null);
   useEffect(() => {
     if (!staff) return;
-    yaxa.cohorts().then((c) => { setCohorts(c); setPicked((x) => x || c[0]?.code); }).catch(() => {}).finally(() => setListed(true));
+    yaxa.cohorts().then((c) => { setCohorts(c); setPicked((x) => x || c[0]?.code); })
+      .catch((e) => setListError(`Couldn't load the cohorts: ${errText(e)}`)).finally(() => setListed(true));
   }, [staff]);
-  // `none`: staff and there is no cohort to open, so pages say so instead of loading forever
+  // `none`: staff and there is no cohort to open, so pages say so instead of loading forever.
+  // `listError` says why when the list failed to load, rather than claiming there are no cohorts.
   const none = staff && listed && !picked;
-  return { staff, cohorts, cohort: staff ? picked : undefined, setCohort: setPicked, ready: !!me && (!staff || !!picked), none };
+  return { staff, cohorts, cohort: staff ? picked : undefined, setCohort: setPicked, ready: !!me && (!staff || !!picked), none, listError };
 }
 
 export function CohortPicker({ cohorts, value, onChange }: { cohorts: CohortRow[]; value?: string; onChange: (code: string) => void }) {
@@ -99,7 +102,8 @@ export function Byline({ author, staff, track, profileLine, names }: {
  * ▲ and the count. A button when the viewer can vote; just the count on their own post, on a closed
  * board, or where voting isn't offered (Home).
  */
-export function VoteControl({ post, onVote, disabled }: { post: BoardPost; onVote?: () => void; disabled?: boolean }) {
+export function VoteControl({ post, onVote, disabled }: { post: BoardPost; onVote?: () => Promise<unknown> | void; disabled?: boolean }) {
+  const [sending, setSending] = useState(false);
   if (!onVote || post.mine || disabled) {
     return (
       <span className="yx-board-vote is-static" title={post.mine ? "Your post" : undefined}
@@ -109,7 +113,13 @@ export function VoteControl({ post, onVote, disabled }: { post: BoardPost; onVot
     );
   }
   return (
-    <button type="button" className={`yx-board-vote${post.i_voted ? " is-on" : ""}`} onClick={onVote}
+    <button type="button" className={`yx-board-vote${post.i_voted ? " is-on" : ""}`} disabled={sending}
+      onClick={() => {
+        // one vote at a time: a quick double-click would otherwise send an upvote and its undo
+        if (sending) return;
+        setSending(true);
+        Promise.resolve(onVote()).catch(() => {}).finally(() => setSending(false));
+      }}
       aria-pressed={post.i_voted} aria-label={post.i_voted ? `Remove your upvote (${post.votes})` : `Upvote (${post.votes})`}>
       <span aria-hidden>▲</span><span>{post.votes}</span>
     </button>
@@ -121,7 +131,7 @@ const commentsLabel = (n: number) => (n ? `${n} ${n === 1 ? "comment" : "comment
 /** One post in a list: ▲ count, category, title, then author · track · profile line · age · comments. */
 export function PostRow({ post, categories, names, cohort, onVote, closed, now }: {
   post: BoardPost; categories: BoardCategory[]; names: Record<string, string>;
-  cohort?: string; onVote?: () => void; closed?: boolean; now?: number;
+  cohort?: string; onVote?: () => Promise<unknown> | void; closed?: boolean; now?: number;
 }) {
   const href = postHref(post.id, cohort);
   return (
@@ -135,7 +145,7 @@ export function PostRow({ post, categories, names, cohort, onVote, closed, now }
         </div>
         <div className="yx-board-meta">
           <Byline author={post.author} staff={post.staff} track={post.track} profileLine={post.profile_line} names={names} />
-          {" · "}{age(post.created_at, now)}
+          {" · "}{age(post.created_at, now)}{post.edited ? " · edited" : ""}
           {" · "}<Link href={href}>{commentsLabel(post.comments)}</Link>
         </div>
       </div>

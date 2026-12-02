@@ -144,7 +144,7 @@ def _board_rows(titles):
 def test_friday_email_has_board_line():
     _board_rows(["Ask one", "Til two"])
     text = weekly.compose("friday", schedule.load_cohort("GCPP45"))[0]["text"]
-    assert "Board: 2 posts this week; 1 Asks with no reply after 48 hours" in text
+    assert "Board: 2 posts this week; 1 Ask with no reply after 48 hours" in text
     assert "/learn/board" in text
 
 

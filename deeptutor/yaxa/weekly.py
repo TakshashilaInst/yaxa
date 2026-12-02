@@ -146,7 +146,9 @@ def _friday(c: Cohort, today: date) -> list[dict[str, str]]:
     if not lines:
         lines = [f"{s.code}: no Learn case is live yet." for s in week]
     digest = board.week_digest(c.code)
-    lines.append(f"Board: {digest['posts']} posts this week; {len(digest['unanswered_asks'])} Asks with no reply after 48 hours"
+    asks = len(digest["unanswered_asks"])
+    lines.append(f"Board: {digest['posts']} {'post' if digest['posts'] == 1 else 'posts'} this week; "
+                 f"{asks} {'Ask' if asks == 1 else 'Asks'} with no reply after 48 hours"
                  f"\n  {SITE}/learn/board")
     text = ("Hello,\n\nAhead of Saturday's session, here is how the cohort's week went.\n\n" + "\n".join(lines)
             + f"\n\nThe Friday brief (common gaps, brief-step patterns, a debate question): {SITE}/learn/faculty"

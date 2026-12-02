@@ -10,6 +10,7 @@ calls; board text is never logged or indexed.
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date, datetime, timedelta, timezone
 import re
 import time
@@ -36,6 +37,8 @@ COMMENTS_PER_HOUR = 30
 EDIT_WINDOW = 900  # seconds an author may edit or delete their own post or comment
 MAX_PINS = 2
 IMAGES_PER_HOUR = 10
+ASK_WAIT_DAYS = 21  # unanswered Asks older than this drop off the faculty list, as posts drop off Home
+ASK_WAIT_MAX = 10
 _IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]{6,64}\.(jpg|png|webp)$")
 
 
@@ -75,6 +78,10 @@ def categories() -> list[dict]:
 
 def _path(code: str):
     return community.root("board", f"{code}.json")
+
+
+def _uploader_tag(uid: str) -> str:
+    return hashlib.sha256(uid.encode()).hexdigest()[:10]
 
 
 def _image_path(cohort: str, name: str):
@@ -136,12 +143,13 @@ def week_digest(cohort: str, now: float | None = None) -> dict:
     week.sort(key=lambda p: len(p.get("votes", [])), reverse=True)
     top = [{"id": p["id"], "title": p["title"], "author": p["author"], "category": p["category"],
             "votes": len(p.get("votes", []))} for p in week[:3]]
-    unanswered = [
-        {"id": p["id"], "title": p["title"], "author": p["author"]}
-        for p in rows
-        if p["category"] == "ask" and _hours_old(p["created_at"], now) > 48
+    waiting = [
+        p for p in rows
+        if p["category"] == "ask" and 48 < _hours_old(p["created_at"], now) <= ASK_WAIT_DAYS * 24
         and not any(c["author_id"] != p["author_id"] for c in _visible_comments(p))
     ]
+    waiting.sort(key=lambda p: p["created_at"])  # longest waiting first
+    unanswered = [{"id": p["id"], "title": p["title"], "author": p["author"]} for p in waiting[:ASK_WAIT_MAX]]
     return {"posts": len(week), "top": top, "unanswered_asks": unanswered}
 
 
@@ -150,7 +158,7 @@ def _post_view(p: dict, v: community.Viewer, cache: dict | None = None) -> dict:
         "id": p["id"], "category": p["category"], "title": p["title"], "body": p.get("body", ""),
         "image": p.get("image") or "", "author": p["author"], "track": p.get("track"),
         "staff": bool(p.get("staff")), "profile_line": _profile_line(p["author_id"], cache),
-        "created_at": p["created_at"],
+        "created_at": p["created_at"], "edited": bool(p.get("edited_at")),
         "votes": len(p.get("votes", [])), "i_voted": v.uid in p.get("votes", []),
         "mine": p["author_id"] == v.uid, "pinned": bool(p.get("pinned")),
         "comments": len(_visible_comments(p)),
@@ -283,7 +291,7 @@ async def upload_image(file: UploadFile, cohort: str | None = None) -> dict:
     if not community.rate_ok(v.uid, "board-image", IMAGES_PER_HOUR):
         raise HTTPException(429, "You've shared a lot of images this hour. Try again a little later.")
     encoded, ext = community.encode_image(data)
-    name = f"{community.new_id()}.{ext}"
+    name = f"{_uploader_tag(v.uid)}-{community.new_id()}.{ext}"
     path = _image_path(v.require_cohort().code, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(encoded)
@@ -301,9 +309,11 @@ async def image(name: str, cohort: str | None = None) -> FileResponse:
         raise HTTPException(404, "No such image")
     if not v.staff:
         # an image only shows with a visible post; one whose posts are all hidden is gone for learners.
-        # An image uploaded but not yet attached to any post stays readable, so the post form can preview it.
+        # An image not yet attached to any post is readable only by whoever uploaded it (the form's preview).
         posts = [p for p in _load(code) if p.get("image") == name]
         if posts and all(p.get("hidden") for p in posts):
+            raise HTTPException(404, "No such image")
+        if not posts and not name.startswith(f"{_uploader_tag(v.uid)}-"):
             raise HTTPException(404, "No such image")
     return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
@@ -364,7 +374,7 @@ async def get_post(pid: str, cohort: str | None = None) -> dict:
             thread.append({
                 "id": c["id"], "parent": c.get("parent"), "author": c["author"], "track": c.get("track"),
                 "staff": bool(c.get("staff")), "profile_line": _profile_line(c["author_id"], cache),
-                "text": c["text"], "created_at": c["created_at"], "mine": c["author_id"] == v.uid})
+                "text": c["text"], "created_at": c["created_at"], "edited": bool(c.get("edited_at")), "mine": c["author_id"] == v.uid})
     return {**_post_view(p, v, cache), "closed": bool(v.cohort and v.cohort.closed), "thread": thread}
 
 

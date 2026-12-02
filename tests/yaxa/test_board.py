@@ -649,3 +649,34 @@ def test_week_digest_top_carries_post_id():
     d = board.week_digest("GCPP45")
     assert [t["id"] for t in d["top"]] == ["p1", "p2"]
     assert set(d["top"][0]) == {"id", "title", "author", "category", "votes"}
+
+
+def test_week_digest_unanswered_asks_capped_and_oldest_first(monkeypatch):
+    monkeypatch.setattr(board, "ASK_WAIT_MAX", 2)
+    _raw("GCPP45", [
+        _row("new", 50, category="ask"), _row("mid", 100, category="ask"), _row("old", 300, category="ask"),
+        _row("stale", 22 * 24, category="ask"),  # past 21 days: dropped
+    ])
+    assert [a["id"] for a in board.week_digest("GCPP45")["unanswered_asks"]] == ["old", "mid"]
+
+
+def test_unattached_image_only_for_its_uploader(monkeypatch):
+    as_(monkeypatch, "asha")
+    name = upload_image()["image"]
+    assert asyncio.run(board.image(name, None))  # her own preview
+    as_(monkeypatch, "ravi")
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(board.image(name, None))
+    assert e.value.status_code == 404
+    as_(monkeypatch, "asha")
+    asyncio.run(board.create(board.NewPost(category="show", title="A chart", image=name), None))
+    as_(monkeypatch, "ravi")
+    assert asyncio.run(board.image(name, None))  # attached to a visible post: the cohort sees it
+
+
+def test_edited_flag(monkeypatch):
+    as_(monkeypatch, "asha")
+    p = asyncio.run(board.create(board.NewPost(category="til", title="Typo hre"), None))
+    assert listing()["posts"][0]["edited"] is False
+    asyncio.run(board.edit_post(p["id"], board.EditPost(title="Typo here"), None))
+    assert listing()["posts"][0]["edited"] is True
