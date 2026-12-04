@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Demo gallery (admin only): sample students, pseudonymised. Read a profile,
+ * Demo gallery (faculty and admins): sample students, pseudonymised. Read a profile,
  * then "step into their shoes" to see how Yaxa personalises its answers.
  */
 import { useRouter } from "next/navigation";

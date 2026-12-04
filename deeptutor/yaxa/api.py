@@ -517,22 +517,22 @@ async def kb_file(kb: str, file_name: str) -> FileResponse:
 
 
 # ---------------------------------------------------- demo: switch student
-def _demo_admin(request: Request):
-    """The admin behind this browser: logged in now, or parked in the demo cookie."""
-    from deeptutor.services.auth import decode_token
+def _demo_staff(request: Request):
+    """The admin or faculty member behind this browser: logged in now, or parked in the demo cookie."""
+    from deeptutor.services import auth
 
     cu = get_current_user()
-    if cu.is_admin:
+    if cu.is_admin or store.load_user(cu.id).role == "faculty":
         return cu
-    parked = decode_token(request.cookies.get(DEMO_RETURN_COOKIE, ""))
-    if parked and parked.role == "admin":
+    parked = auth.decode_token(request.cookies.get(DEMO_RETURN_COOKIE, ""))
+    if parked and (parked.role == "admin" or (parked.user_id and store.load_user(parked.user_id).role == "faculty")):
         return parked
-    raise HTTPException(403, "Only an admin can use the demo gallery")
+    raise HTTPException(403, "Only faculty and admins can use the demo gallery")
 
 
 @router.get("/demo/students")
 async def demo_students(request: Request) -> list[dict[str, Any]]:
-    _demo_admin(request)
+    _demo_staff(request)
     return [
         {"user_id": u.user_id, "name": u.display_name, "profile": u.profile, "avatar": u.avatar}
         for u in store.list_users()
@@ -542,19 +542,19 @@ async def demo_students(request: Request) -> list[dict[str, Any]]:
 
 @router.post("/demo/enter/{user_id}")
 async def demo_enter(user_id: str, request: Request, response: Response) -> dict[str, Any]:
-    """Sign this browser in as a seeded demo student; the admin session is parked."""
+    """Sign this browser in as a seeded demo student; the staff member's own session is parked."""
     from deeptutor.api.routers.auth import _COOKIE_MAX_AGE, _cookie_attrs
     from deeptutor.multi_user.audit import log_admin_action
     from deeptutor.services.auth import create_token
 
-    admin = _demo_admin(request)
+    staff = _demo_staff(request)
     target = store.load_user(user_id)
     if not target.demo:
         raise HTTPException(403, "Only seeded demo students can be entered")
     attrs = _cookie_attrs()
     if not request.cookies.get(DEMO_RETURN_COOKIE):
-        admin_token = request.cookies.get(attrs["key"], "")
-        response.set_cookie(**(attrs | {"key": DEMO_RETURN_COOKIE}), value=admin_token, max_age=_COOKIE_MAX_AGE)
+        own_token = request.cookies.get(attrs["key"], "")
+        response.set_cookie(**(attrs | {"key": DEMO_RETURN_COOKIE}), value=own_token, max_age=_COOKIE_MAX_AGE)
     username = target.display_name
     from deeptutor.multi_user.identity import load_users
 
@@ -567,7 +567,7 @@ async def demo_enter(user_id: str, request: Request, response: Response) -> dict
         log_admin_action("yaxa_demo_enter", target_user_id=user_id)
     except Exception:  # audit is best-effort; never block the demo on it
         logger.info("yaxa demo: audit log unavailable", exc_info=True)
-    logger.info("yaxa demo: %s entered as %s", getattr(admin, "username", "admin"), username)
+    logger.info("yaxa demo: %s entered as %s", getattr(staff, "username", "staff"), username)
     return {"ok": True}
 
 

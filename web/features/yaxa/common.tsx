@@ -143,8 +143,8 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
           </span>
         )}
         {me?.in_demo_session && (
-          <button className="yx-iconbtn" title="Switch student" onClick={exitDemo}>
-            <Users size={18} />
+          <button className="yx-btn yx-btn-ghost yx-btn-sm" title="Switch student or return to your own account" onClick={exitDemo}>
+            <Users size={16} /> Leave student view
           </button>
         )}
         {me && (me.is_admin || me.role === "faculty") && !me.in_demo_session && (
@@ -156,13 +156,13 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
             <Link className="yx-iconbtn" href="/learn/library" title="Libraries: readings and recordings">
               <Library size={18} />
             </Link>
+            <Link className="yx-iconbtn" href="/learn/demo" title="See Yaxa as a student">
+              <Users size={18} />
+            </Link>
           </>
         )}
         {me?.is_admin && !me.in_demo_session && (
           <>
-            <Link className="yx-iconbtn" href="/learn/demo" title="Demo students">
-              <Users size={18} />
-            </Link>
             <Link className="yx-iconbtn" href="/chat" title="Back office (DeepTutor)">
               <LayoutDashboard size={18} />
             </Link>
