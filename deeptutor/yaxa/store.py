@@ -38,6 +38,9 @@ PROFILE_FIELDS: dict[str, str] = {
 _MAX_FIELD = 1200
 
 
+# Roles that see the faculty tools. The programme team also adds people and edits the teaching roster.
+STAFF_ROLES = ("faculty", "programme")
+
 class Enrolment(BaseModel):
     programme: str
     track: str | None = None
@@ -47,7 +50,7 @@ class Enrolment(BaseModel):
 class YaxaUser(BaseModel):
     user_id: str
     display_name: str = ""
-    role: str = "student"  # student | faculty
+    role: str = "student"  # student | faculty | programme (the programme team: faculty tools plus adding people)
     faculty_name: str = ""  # for faculty: their name on the teaching roster (team.py)
     demo: bool = False  # seeded sample student (can be "entered" from the demo gallery)
     avatar: dict[str, str] = Field(default_factory=dict)  # gallery illustration colours/style

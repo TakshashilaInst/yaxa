@@ -33,7 +33,7 @@ export function trackNames(me: Me | null): Record<string, string> {
   return out;
 }
 
-export const isStaff = (me: Me | null) => !!me && (me.is_admin || me.role === "faculty");
+export const isStaff = (me: Me | null) => !!me && me.is_staff;
 
 /** Link to a post's page; staff carry the cohort they picked so the post resolves in the right board. */
 export function postHref(id: string, cohort?: string) {

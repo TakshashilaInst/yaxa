@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from . import store
-from .access import _me, _privileged
+from .access import _manager, _me, _privileged
 from .catalog import _read_yaml, get_catalog
 
 router = APIRouter()
@@ -68,9 +68,9 @@ def _staff() -> tuple[Any, store.YaxaUser]:
 
 
 def _admin() -> None:
-    cu, _ = _me()
-    if not cu.is_admin:
-        raise HTTPException(403, "Only an admin can change the faculty team")
+    cu, user = _me()
+    if not _manager(cu, user):
+        raise HTTPException(403, "Only an admin or the programme team can change the faculty team")
 
 
 @router.get("/team")
@@ -80,7 +80,7 @@ async def get_team() -> dict[str, Any]:
     cat = get_catalog()
     modules = [{"code": code, "title": m.title, "faculty": r.get(code, [])} for code, m in cat.modules.items()]
     accounts = [{"user_id": u.user_id, "display_name": u.display_name or u.user_id, "faculty_name": u.faculty_name,
-                 "faculty": u.role == "faculty"} for u in store.list_users() if not u.demo]
+                 "faculty": u.role == "faculty", "role": u.role} for u in store.list_users() if not u.demo]
     names = sorted({n for v in r.values() for n in v})
     return {"modules": modules, "accounts": accounts, "names": names}
 
@@ -104,6 +104,7 @@ async def set_account(user_id: str, body: Link) -> dict[str, Any]:
     u = store.load_user(user_id)
     name = " ".join(body.name.split())[:80]
     u.faculty_name = name
-    u.role = "faculty" if name else "student"
+    if u.role != "programme":  # linking a name never changes the programme team's role
+        u.role = "faculty" if name else "student"
     store.save_user(u)
     return {"user_id": user_id, "faculty_name": name, "faculty": bool(name), "teaches": teaches(u)}

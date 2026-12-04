@@ -27,7 +27,12 @@ def _me() -> tuple[Any, store.YaxaUser]:
 
 
 def _privileged(cu: Any, user: store.YaxaUser) -> bool:
-    return bool(cu.is_admin) or user.role == "faculty"
+    return bool(cu.is_admin) or user.role in store.STAFF_ROLES
+
+
+def _manager(cu: Any, user: store.YaxaUser) -> bool:
+    """Admins and the programme team: add people in bulk and edit the teaching roster."""
+    return bool(cu.is_admin) or user.role == "programme"
 
 
 def _allowed_modules(cat: Catalog, cu: Any, user: store.YaxaUser) -> list[str]:

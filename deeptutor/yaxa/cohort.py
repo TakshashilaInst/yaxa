@@ -46,11 +46,11 @@ Only use what is in the data. Never guess who asked what; never include names.""
 
 # ------------------------------------------------------------- anonymising
 def _staff_ids() -> set[str]:
-    """User ids of admins and faculty: their own questions aren't cohort data."""
+    """User ids of admins, faculty and the programme team: their own questions aren't cohort data."""
     from deeptutor.multi_user.identity import load_users
 
     ids = {str(r.get("id")) for r in (load_users() or {}).values() if r.get("role") == "admin"}
-    ids |= {u.user_id for u in store.list_users() if u.role == "faculty"}
+    ids |= {u.user_id for u in store.list_users() if u.role in store.STAFF_ROLES}
     return ids
 
 

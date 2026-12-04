@@ -367,13 +367,14 @@ def week(cu, user: store.YaxaUser, now: datetime | None = None) -> dict:
             groups_cache[mod.code] = module_page.module_groups(cat, mod)
         items = groups_cache[mod.code].get(s.code, [])
         unit = next(u for u in mod.units if u.id == s.code)
-        if unit.resources:  # the course's own list: only the mandatory ones are "to do first"
+        if unit.resources:  # the course's own list: mandatory first, then recommended (self-assessment stays on the module page)
             if mod.code not in files_cache:
                 files_cache[mod.code] = module_page._files(mod.kb) if mod.kb else {}
-            prep = [{"title": r["title"], "open": r["open"], "opened": r["opened"]}
-                    for r in module_page.unit_resources(mod, unit, files_cache[mod.code], opened) if r["kind"] == "mandatory"]
+            prep = [{"kind": r["kind"], "title": r["title"], "open": r["open"], "opened": r["opened"]}
+                    for r in module_page.unit_resources(mod, unit, files_cache[mod.code], opened)
+                    if r["kind"] in ("mandatory", "recommended")]
         else:
-            prep = [{"title": r["title"], "open": r["open"],
+            prep = [{"kind": "mandatory", "title": r["title"], "open": r["open"],
                      "opened": r["open"].startswith(FILES) and r["open"][len(FILES):] in opened}
                     for r in items if r["kind"] != "video"]
         rows.append({

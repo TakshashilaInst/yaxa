@@ -97,3 +97,26 @@ def test_admins_only(monkeypatch):
     with pytest.raises(HTTPException) as e:
         run(CSV)
     assert e.value.status_code == 403
+
+
+def test_programme_rows_become_programme_team(_tmp_home):
+    out = run("name,email,role,track,cohort\nLeah Govias,leah@example.org,programme,,\n")
+    u = store.load_user(out["rows"][0]["user_id"])
+    assert out["rows"][0]["ok"] and u.role == "programme" and u.faculty_name == ""
+
+
+def test_programme_team_may_onboard(monkeypatch):
+    pm = store.load_user("pm")
+    pm.role = "programme"
+    store.save_user(pm)
+    monkeypatch.setattr(onboarding, "_me", lambda: (SimpleNamespace(id="pm", is_admin=False), store.load_user("pm")))
+    assert run(CSV)["created"] == 2
+
+
+def test_faculty_may_not_onboard(monkeypatch):
+    f = store.load_user("f")
+    f.role = "faculty"
+    store.save_user(f)
+    monkeypatch.setattr(onboarding, "_me", lambda: (SimpleNamespace(id="f", is_admin=False), store.load_user("f")))
+    with pytest.raises(HTTPException):
+        run(CSV)

@@ -40,7 +40,7 @@ export default function Onboarding() {
       const firstTime = !me.onboarded;
       await yaxa.saveProfile(profile, name);
       // first time: explain how a Yaxa week works before Home
-      router.push(firstTime && !me.is_admin ? "/learn/how-it-works?first=1" : "/learn");
+      router.push(firstTime && !me.is_staff ? "/learn/how-it-works?first=1" : "/learn");
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       setSaving(false);
@@ -59,7 +59,7 @@ export default function Onboarding() {
           time.
         </p>
 
-        {!me.enrolments.length && !me.is_admin && <EnrolPicker onDone={reload} />}
+        {!me.enrolments.length && !me.is_staff && <EnrolPicker onDone={reload} />}
 
         <div className="yx-card yx-form" style={{ marginTop: 20 }}>
           <label>

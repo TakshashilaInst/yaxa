@@ -26,7 +26,7 @@ function linked(): { framework: string; step: number } {
 
 export default function FacultyStepsPage() {
   const { me, error: meError } = useMe();
-  const privileged = !!me && (me.is_admin || me.role === "faculty");
+  const privileged = !!me && me.is_staff;
   const [frameworks, setFrameworks] = useState<StepFramework[]>([]);
   const [fw, setFw] = useState("");
   const [step, setStep] = useState<number | null>(null);

@@ -17,7 +17,7 @@ export default function SimulationsPage() {
   const [cards, setCards] = useState<SimScenarioCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const staff = !!me && (me.is_admin || me.role === "faculty");
+  const staff = !!me && me.is_staff;
 
   useEffect(() => {
     if (!me) return;

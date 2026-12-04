@@ -52,7 +52,7 @@ export default function SimFacultyPage() {
   const [data, setData] = useState<SimFacultyView | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const staff = !!me && (me.is_admin || me.role === "faculty");
+  const staff = !!me && me.is_staff;
 
   useEffect(() => {
     if (!staff) return;

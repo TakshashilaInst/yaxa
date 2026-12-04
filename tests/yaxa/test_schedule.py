@@ -276,3 +276,19 @@ def test_week_carries_this_weeks_brief_step(monkeypatch):
     b = schedule.week(cu, user, now=datetime(2026, 11, 25, 10, 0, tzinfo=IST))["brief"]
     assert b["step"] == 1 and b["week"] == 3 and b["framework"] == "bardach" and b["title"] == "Define the problem"
     assert b["available"] is False and b["written"] is False
+
+
+def test_week_lists_mandatory_and_recommended_readings(monkeypatch):
+    from deeptutor.yaxa.catalog import Resource
+
+    unit = catalog.get_catalog().module("DFA-SSIR").unit("CS12")
+    monkeypatch.setattr(unit, "resources", [
+        Resource(kind="recommended", title="Arms and Influence", url="https://example.org/arms"),
+        Resource(kind="mandatory", title="Windows of War", url="https://example.org/war"),
+        Resource(kind="self_assessment", title="Quiz", url="https://example.org/quiz"),
+    ])
+    schedule.save_cohort(_gcpp45())
+    cu, user = _asha(monkeypatch)
+    row = schedule.week(cu, user, now=datetime(2026, 11, 25, 10, 0, tzinfo=IST))["sessions"][0]
+    assert [(r["kind"], r["title"]) for r in row["readings"]] == [
+        ("mandatory", "Windows of War"), ("recommended", "Arms and Influence")]

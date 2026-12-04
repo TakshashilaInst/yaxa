@@ -10,7 +10,7 @@ import { Crumbs, FullPageMessage, LearnHeader, useMe } from "@/features/yaxa/com
 import { yaxa } from "@/lib/yaxa-api";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const TEMPLATE = "name,email,role,track,cohort\nAsha Rao,asha@example.org,student,TP,GCPP45\nAnupam Manur,anupam@takshashila.org.in,faculty,,\n";
+const TEMPLATE = "name,email,role,track,cohort\nAsha Rao,asha@example.org,student,TP,GCPP45\nAnupam Manur,anupam@takshashila.org.in,faculty,,\nLeah Govias,leah@takshashila.org.in,programme,,\n";
 
 function download(name: string, text: string) {
   const a = document.createElement("a");
@@ -30,7 +30,7 @@ export default function OnboardPage() {
 
   if (meError) return <div className="yx"><FullPageMessage><p className="yx-error">{meError}</p></FullPageMessage></div>;
   if (!me) return <div className="yx"><FullPageMessage><p className="yx-muted">Loading…</p></FullPageMessage></div>;
-  if (!me.is_admin) return <div className="yx"><FullPageMessage><p>Only an admin can add people in bulk.</p></FullPageMessage></div>;
+  if (!me.can_manage) return <div className="yx"><FullPageMessage><p>Only an admin or the programme team can add people in bulk.</p></FullPageMessage></div>;
 
   async function upload() {
     if (!file) return;
@@ -47,8 +47,8 @@ export default function OnboardPage() {
         <Crumbs items={[{ label: "Cohort brief", href: "/learn/faculty" }, { label: "Faculty team", href: "/learn/faculty/team" }, { label: "Add people" }]} />
         <h1 style={{ margin: "10px 0 4px" }}>Add people in bulk</h1>
         <p className="yx-muted" style={{ marginTop: 0, fontSize: 15 }}>
-          Upload a CSV with the columns <code>name,email,role,track,cohort</code>. Role is <i>student</i> or <i>faculty</i>; faculty
-          leave track and cohort blank, and their name should match the Faculty team page. People who already have a login are
+          Upload a CSV with the columns <code>name,email,role,track,cohort</code>. Role is <i>student</i>, <i>faculty</i> or <i>programme</i> (the programme team); faculty and programme
+          leave track and cohort blank, and faculty names should match the Faculty team page. People who already have a login are
           updated, not duplicated.
         </p>
         <p><button type="button" className="yx-linklike" onClick={() => download("yaxa-people-template.csv", TEMPLATE)}>Download a template</button></p>

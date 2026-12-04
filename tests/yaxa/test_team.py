@@ -78,3 +78,30 @@ def test_students_cannot_read_the_team(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(team.get_team())
     assert e.value.status_code == 403
+
+
+def test_programme_team_is_staff_and_may_change_the_team(monkeypatch):
+    u = store.load_user("asha")
+    u.role = "programme"
+    store.save_user(u)
+    assert access._privileged(SimpleNamespace(is_admin=False), u)
+    assert access._manager(SimpleNamespace(is_admin=False), u)
+    as_(monkeypatch, "asha")
+    asyncio.run(team.set_module("GCPP-COMM", team.Names(faculty=["Ganesh"])))
+    asyncio.run(team.set_account("anupam", team.Link(name="Anupam Manur")))
+    assert store.load_user("anupam").role == "faculty"
+
+
+def test_faculty_is_not_a_manager():
+    u = store.load_user("anupam")
+    u.role = "faculty"
+    assert not access._manager(SimpleNamespace(is_admin=False), u)
+
+
+def test_unlinking_never_demotes_the_programme_team(monkeypatch):
+    as_(monkeypatch, "root", admin=True)
+    u = store.load_user("asha")
+    u.role = "programme"
+    store.save_user(u)
+    asyncio.run(team.set_account("asha", team.Link(name="")))
+    assert store.load_user("asha").role == "programme"

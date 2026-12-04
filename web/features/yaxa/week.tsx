@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { yaxa, type LearnStatus, type StepStatus, type WeekSession, type WeekView } from "@/lib/yaxa-api";
+import { yaxa, type LearnStatus, type StepStatus, type WeekReading, type WeekSession, type WeekView } from "@/lib/yaxa-api";
 
 const IST = "Asia/Kolkata";
 
@@ -76,9 +76,29 @@ function StepTicks({ s }: { s: WeekSession }) {
   );
 }
 
+/** One folded reading list ("Mandatory readings · 2 of 4 opened"), each item ticked once opened. */
+function ReadingFold({ title, items }: { title: string; items: WeekReading[] }) {
+  if (!items.length) return null;
+  const done = items.filter((r) => r.opened).length;
+  return (
+    <details className="yx-fold">
+      <summary>{title} · {done === items.length ? "all opened" : `${done} of ${items.length} opened`}</summary>
+      <ul className="yx-week-readings">
+        {items.map((r) => (
+          <li key={r.open || r.title} className={r.opened ? "is-done" : ""}>
+            <span aria-hidden>{r.opened ? "✓" : "○"}</span>{" "}
+            {r.open ? (
+              <a href={r.open} target="_blank" rel="noreferrer"
+                onClick={() => { if (/^https?:/.test(r.open)) yaxa.markOpened(r.open).catch(() => {}); }}>{r.title}</a>
+            ) : r.title}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function SessionCard({ s }: { s: WeekSession }) {
-  const done = s.readings.filter((r) => r.opened).length;
-  const all = s.readings.length;
   const step = nextStep(s);
   return (
     <div className="yx-card yx-week-session">
@@ -97,20 +117,8 @@ function SessionCard({ s }: { s: WeekSession }) {
         <p className="yx-steps-later">Learn and Check appear here once faculty publish them for this session. Until then, do the readings and ask Yaxa.</p>
       )}
       {s.webinar_url && <a className="yx-btn yx-btn-gold yx-btn-sm" href={s.webinar_url} target="_blank" rel="noreferrer">Join the live session ↗</a>}
-      {all > 0 && (
-        <details className="yx-fold">
-          <summary>Readings · {done === all ? "all opened" : `${done} of ${all} opened`}</summary>
-          <ul className="yx-week-readings">
-            {s.readings.map((r) => (
-              <li key={r.open} className={r.opened ? "is-done" : ""}>
-                <span aria-hidden>{r.opened ? "✓" : "○"}</span>{" "}
-                <a href={r.open} target="_blank" rel="noreferrer"
-                  onClick={() => { if (/^https?:/.test(r.open)) yaxa.markOpened(r.open).catch(() => {}); }}>{r.title}</a>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <ReadingFold title="Mandatory readings" items={s.readings.filter((r) => r.kind !== "recommended")} />
+      <ReadingFold title="Recommended readings" items={s.readings.filter((r) => r.kind === "recommended")} />
       <p className="yx-also">
         {s.transcript_ready ? <Link href={chatHref(s, false)}>Recap the live session</Link> : <Link href={chatHref(s, false)}>Ask Yaxa about {s.code}</Link>}
         {" · "}<Link href={chatHref(s, true)}>Let Yaxa question you</Link>

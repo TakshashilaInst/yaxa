@@ -49,6 +49,7 @@ from .access import (  # noqa: F401  (_cited_numbers is re-exported for tests)
     _allowed_modules,
     _cited_numbers,
     _faculty,
+    _manager,
     _me,
     _privileged,
     _public_passage,
@@ -147,6 +148,8 @@ async def me(request: Request) -> dict[str, Any]:
         "display_name": user.display_name or cu.username,
         "is_admin": bool(cu.is_admin),
         "role": user.role,
+        "is_staff": _privileged(cu, user),
+        "can_manage": _manager(cu, user),
         "teaches": team.teaches(user),
         "demo": user.demo,
         "avatar": user.avatar,
@@ -522,12 +525,12 @@ def _demo_staff(request: Request):
     from deeptutor.services import auth
 
     cu = get_current_user()
-    if cu.is_admin or store.load_user(cu.id).role == "faculty":
+    if cu.is_admin or store.load_user(cu.id).role in store.STAFF_ROLES:
         return cu
     parked = auth.decode_token(request.cookies.get(DEMO_RETURN_COOKIE, ""))
-    if parked and (parked.role == "admin" or (parked.user_id and store.load_user(parked.user_id).role == "faculty")):
+    if parked and (parked.role == "admin" or (parked.user_id and store.load_user(parked.user_id).role in store.STAFF_ROLES)):
         return parked
-    raise HTTPException(403, "Only faculty and admins can use the demo gallery")
+    raise HTTPException(403, "Only faculty, the programme team and admins can use the demo gallery")
 
 
 @router.get("/demo/students")

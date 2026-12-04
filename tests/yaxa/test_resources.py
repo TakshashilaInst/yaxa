@@ -71,14 +71,15 @@ def test_resource_whose_library_file_is_missing_falls_back_to_its_link():
     assert quiz["open"] == "" and quiz["in_library"] is False  # file not synced yet, no link: shown without a link
 
 
-def test_week_counts_only_mandatory_and_ticks_web_links():
+def test_week_lists_mandatory_then_recommended_and_ticks_web_links():
     schedule.save_cohort(schedule.Cohort(code="GCPP45", programme="GCPP",
                                          sessions=[schedule.Session(code="CS12", date="2026-11-29", time="11:30")]))
     asyncio.run(schedule.mark_link_opened(schedule.OpenedBody(url="https://youtu.be/abc")))
     user = store.load_user("asha")
     w = schedule.week(SimpleNamespace(id="asha", is_admin=False), user, now=datetime(2026, 11, 26, 9, 0, tzinfo=schedule.IST))
     rows = w["sessions"][0]["readings"]
-    assert [(r["title"], r["opened"]) for r in rows] == [("Windows of War", False), ("Why deterrence works", True)]
+    assert [(r["kind"], r["title"], r["opened"]) for r in rows] == [
+        ("mandatory", "Windows of War", False), ("mandatory", "Why deterrence works", True), ("recommended", "On War", False)]
 
 
 def test_opening_our_copy_ticks_it(monkeypatch):

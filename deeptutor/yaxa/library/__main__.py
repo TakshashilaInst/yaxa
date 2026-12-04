@@ -39,7 +39,7 @@ def _roster() -> list[str]:
 
     from .. import store
 
-    names = [u.display_name for u in store.list_users() if u.role != "faculty" and u.display_name]
+    names = [u.display_name for u in store.list_users() if u.role not in store.STAFF_ROLES and u.display_name]
     names += [login.split("@")[0] for login, rec in (load_users() or {}).items() if rec.get("role") != "admin"]
     return names
 

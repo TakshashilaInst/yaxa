@@ -99,7 +99,7 @@ export function Avatar({ spec, size = 36 }: { spec?: AvatarSpec; size?: number }
 export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
-  const waiting = useWaiting(!!me && (me.is_admin || me.role === "faculty") && !me.in_demo_session);
+  const waiting = useWaiting(!!me && me.is_staff && !me.in_demo_session);
   // the board page marks everything seen, so no count while you're on it
   const onBoard = (usePathname() ?? "").startsWith("/learn/board");
   const boardNew = useBoardNew(!!me && !!me.enrolments.length && !onBoard);
@@ -127,7 +127,7 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
         {me && (
           <nav id="yx-nav" className={`yx-header-nav${menuOpen ? " is-open" : ""}`} aria-label="Yaxa" onClick={() => setMenuOpen(false)}>
             <Link href="/learn">This week</Link>
-            {me.is_admin || me.role === "faculty"
+            {me.is_staff
               ? <Link href="/learn/faculty">Cohort brief<CountBadge n={waiting} label="class questions waiting" /></Link>
               : <Link href="/learn/brief">My brief</Link>}
             <Link href="/learn/board">Cohort board<CountBadge n={onBoard ? 0 : boardNew} label="new on the cohort board" /></Link>
@@ -147,7 +147,7 @@ export function LearnHeader({ me, center }: { me: Me | null; center?: ReactNode 
             <Users size={16} /> Leave student view
           </button>
         )}
-        {me && (me.is_admin || me.role === "faculty") && !me.in_demo_session && (
+        {me && me.is_staff && !me.in_demo_session && (
           <>
             <Link className="yx-iconbtn" href="/learn/faculty" title={waiting ? `Cohort brief: ${waiting} class questions waiting` : "Cohort brief (for faculty)"}>
               <ClipboardList size={18} />

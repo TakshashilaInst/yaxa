@@ -17,7 +17,7 @@ const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 
 export default function FacultyCasesPage() {
   const { me, error: meError } = useMe();
-  const privileged = !!me && (me.is_admin || me.role === "faculty");
+  const privileged = !!me && me.is_staff;
   const [modules, setModules] = useState<{ code: string; title: string }[]>([]);
   const [moduleCode, setModuleCode] = useState("");
   const [rows, setRows] = useState<CaseAdminRow[]>([]);

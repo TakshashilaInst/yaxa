@@ -41,7 +41,9 @@ export interface Me {
   username: string;
   display_name: string;
   is_admin: boolean;
-  role: string;
+  role: string; // student | faculty | programme
+  is_staff: boolean; // admin, faculty or programme team: the faculty tools
+  can_manage: boolean; // admin or programme team: add people, edit the teaching roster
   teaches?: string[];
   demo: boolean;
   avatar: Avatar;
@@ -220,7 +222,7 @@ export interface AfterNote { discussed: string[]; open: string[]; recording_url:
 export interface AfterAdmin extends AfterNote { module: string; session: string; status: PrepStatus; from?: string; transcripts?: { file: string; title: string }[] }
 export interface Team {
   modules: { code: string; title: string; faculty: string[] }[];
-  accounts: { user_id: string; display_name: string; faculty_name: string; faculty: boolean }[];
+  accounts: { user_id: string; display_name: string; faculty_name: string; faculty: boolean; role: string }[];
   names: string[];
 }
 export interface ModuleDetail {
@@ -398,7 +400,7 @@ export interface SimFacultyView {
 
 /** Throws with the server's `detail` message, so the UI can show it as is. */
 // ------------------------------------------------------------ cohort life
-export interface WeekReading { title: string; open: string; opened: boolean }
+export interface WeekReading { kind: "mandatory" | "recommended"; title: string; open: string; opened: boolean }
 export interface WeekSession {
   code: string; module: string; module_title: string; title: string;
   starts_at: string; host: string; note: string; webinar_url: string;

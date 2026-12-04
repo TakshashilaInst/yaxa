@@ -293,7 +293,7 @@ export default function LearnHome() {
   const [boardCats, setBoardCats] = useState<BoardCategory[]>([]);
 
   useEffect(() => {
-    if (me && !me.onboarded && !me.is_admin) router.replace("/learn/onboarding");
+    if (me && !me.onboarded && !me.is_staff) router.replace("/learn/onboarding");
   }, [me, router]);
   useEffect(() => {
     if (!me) return;
@@ -311,7 +311,7 @@ export default function LearnHome() {
       setBoard(b);
       if (b.cohort) yaxa.boardCategories().then(setBoardCats).catch(() => {});
     }).catch(() => {});
-    if (me.is_admin && !me.enrolments.length) yaxa.catalog().then((c) => setAllProgrammes(c.programmes)).catch(() => {});
+    if (me.is_staff && !me.enrolments.length) yaxa.catalog().then((c) => setAllProgrammes(c.programmes)).catch(() => {});
   }, [me]);
 
   if (error) return <div className="yx"><FullPageMessage><p className="yx-error">{error}</p></FullPageMessage></div>;
@@ -320,7 +320,7 @@ export default function LearnHome() {
   // never greet someone by an email address: "pranay@takshashila.org.in" becomes "Pranay"
   const shown = me.display_name.includes("@") ? me.display_name.split("@")[0].replace(/[._-]+/g, " ") : me.display_name;
   const first = shown.split(" ")[0].replace(/^./, (c) => c.toUpperCase());
-  const enrolled = !!me.enrolments.length || me.is_admin;
+  const enrolled = !!me.enrolments.length || me.is_staff;
   const activeSim = sims.flatMap((card) => card.runs.filter((r) => r.stage <= 5).map((run) => ({ card, run })))[0];
   const fresh = !due.length && !recent.length && !activeSim;
 
@@ -352,7 +352,7 @@ export default function LearnHome() {
           <h2 className="yx-section-title">Your modules</h2>
           <p style={{ margin: "0 0 10px" }}><Link href="/learn/progress">My course so far →</Link></p>
           {me.enrolments.map((p) => <ProgrammeSection key={p.code} p={p} summary={summary} />)}
-          {me.is_admin && !me.enrolments.length && (
+          {me.is_staff && !me.enrolments.length && (
             <>
               <p className="yx-muted">You&apos;re an admin, so you see every programme. A student sees only their own track.</p>
               {allProgrammes.map((p) => <ProgrammeSection key={p.code} p={p} summary={summary} />)}

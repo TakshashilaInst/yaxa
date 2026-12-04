@@ -20,6 +20,9 @@ def _tmp_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     prof.role = "faculty"
     store.save_user(prof)
     store.save_user(store.load_user("stu", display_name="Stu"))
+    pm = store.load_user("pm", display_name="PM")
+    pm.role = "programme"
+    store.save_user(pm)
     yield
     catalog.get_catalog(fresh=True)
 
@@ -61,3 +64,8 @@ def test_student_parked_token_is_refused(monkeypatch):
     monkeypatch.setattr(auth, "decode_token", lambda t: auth.TokenPayload(username="stu", role="user", user_id="stu"))
     with pytest.raises(HTTPException):
         api._demo_staff(_request("tok"))
+
+
+def test_programme_team_may_use_gallery(monkeypatch):
+    _as(monkeypatch, "pm")
+    assert api._demo_staff(_request()).id == "pm"

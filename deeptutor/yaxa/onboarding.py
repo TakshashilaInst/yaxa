@@ -2,7 +2,7 @@
 
 For each row: the login (username = email) is created if it doesn't exist, with a new random
 password; the person's name is set; students are put in their cohort and track; faculty are
-marked faculty and matched to the teaching roster by name. Rows that fail are reported and
+marked faculty and matched to the teaching roster by name; programme rows join the programme team. Rows that fail are reported and
 skipped. New passwords are returned once, as a CSV for the admin to download, and are never
 stored or logged by Yaxa; optionally each new person is emailed their login instead.
 """
@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from . import mailer, store
-from .access import _me
+from .access import _manager, _me
 from .announcements import SITE
 from .catalog import get_catalog
 from .schedule import load_cohort
@@ -50,9 +50,9 @@ def _welcome(name: str, email: str, password: str) -> tuple[str, str]:
 
 @router.post("/onboard")
 async def onboard(file: UploadFile = File(...), email_logins: bool = False) -> dict[str, Any]:
-    cu, _ = _me()
-    if not cu.is_admin:
-        raise HTTPException(403, "Only an admin can add people in bulk")
+    cu, user = _me()
+    if not _manager(cu, user):
+        raise HTTPException(403, "Only an admin or the programme team can add people in bulk")
     raw = await file.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise HTTPException(413, "The file is over 1 MB")
@@ -84,8 +84,8 @@ async def onboard(file: UploadFile = File(...), email_logins: bool = False) -> d
         if not name or not EMAIL.match(email):
             res["error"] = "Needs a name and a valid email"
             continue
-        if role not in ("student", "faculty"):
-            res["error"] = "Role is student or faculty"
+        if role not in ("student", "faculty", "programme"):
+            res["error"] = "Role is student, faculty or programme"
             continue
         c = None
         if role == "student":
@@ -115,6 +115,8 @@ async def onboard(file: UploadFile = File(...), email_logins: bool = False) -> d
         u.display_name = name
         if role == "faculty":
             u.role, u.faculty_name = "faculty", name
+        elif role == "programme":
+            u.role = "programme"
         elif c:
             u.enrolments = [e for e in u.enrolments if e.programme != c.programme]
             u.enrolments.append(store.Enrolment(programme=c.programme, track=track, cohort=c.code))

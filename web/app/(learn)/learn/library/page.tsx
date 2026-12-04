@@ -106,7 +106,7 @@ export default function LibraryPage() {
   const [status, setStatus] = useState<LibraryStatus | null>(null);
   const [review, setReview] = useState<ReviewItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const privileged = !!me && (me.is_admin || me.role === "faculty");
+  const privileged = !!me && me.is_staff;
 
   const load = useCallback(async () => {
     try {

@@ -4,7 +4,7 @@
  * Faculty team: who teaches each module (main faculty first), and which login belongs to
  * which faculty member. Linking a login to a name makes it a faculty login; its Cohort brief
  * and class questions then start from the modules that person teaches. Faculty can read
- * this page; only admins change it.
+ * this page; only admins and the programme team change it.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -50,7 +50,7 @@ export default function FacultyTeamPage() {
 
   if (meError) return <div className="yx"><FullPageMessage><p className="yx-error">{meError}</p></FullPageMessage></div>;
   if (!me) return <div className="yx"><FullPageMessage><p className="yx-muted">Loading…</p></FullPageMessage></div>;
-  const admin = me.is_admin;
+  const admin = me.can_manage;
 
   async function link(userId: string, name: string) {
     setError(null);
@@ -64,7 +64,7 @@ export default function FacultyTeamPage() {
         <Crumbs items={[{ label: "Cohort brief", href: "/learn/faculty" }, { label: "Faculty team" }]} />
         <h1 style={{ margin: "10px 0 4px" }}>Faculty team</h1>
         <p className="yx-muted" style={{ marginTop: 0, fontSize: 15 }}>
-          Who teaches each module. Students see these names on the module page. {admin ? "" : "Only an admin can change this page."}
+          Who teaches each module. Students see these names on the module page. {admin ? "" : "Only an admin or the programme team can change this page."}
         </p>
         {error && <p className="yx-error">{error}</p>}
         {!team ? <p className="yx-muted">Loading…</p> : (
@@ -78,8 +78,7 @@ export default function FacultyTeamPage() {
             <h2 style={{ fontSize: 20, marginTop: 32 }}>Faculty logins</h2>
             <p className="yx-muted" style={{ marginTop: 0 }}>
               Match each faculty member to their Yaxa login. A matched login gets the faculty tools, can open every cohort&apos;s chat,
-              and starts from the modules that person teaches. New faculty need a login first: create it in the{" "}
-              <Link href="/chat">back office</Link> under Users, then match it here, or <Link href="/learn/faculty/onboard">add many people at once from a spreadsheet</Link>.
+              and starts from the modules that person teaches. New faculty need a login first: <Link href="/learn/faculty/onboard">add people from a spreadsheet</Link>, then match them here.
             </p>
             <table className="yx-table yx-stack" style={{ width: "100%" }}>
               <thead><tr><th>Login</th><th>Faculty member</th></tr></thead>
@@ -88,7 +87,7 @@ export default function FacultyTeamPage() {
                   <tr key={a.user_id}>
                     <td>{a.display_name}{a.display_name !== a.user_id && <span className="yx-muted"> ({a.user_id})</span>}</td>
                     <td>
-                      {admin ? (
+                      {a.role === "programme" ? <span className="yx-muted">Programme team</span> : admin ? (
                         <select value={a.faculty_name} onChange={(e) => void link(a.user_id, e.target.value)} aria-label={`Faculty member for ${a.display_name}`}>
                           <option value="">Not faculty</option>
                           {[...new Set([...team.names, ...(a.faculty_name ? [a.faculty_name] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
