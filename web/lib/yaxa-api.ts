@@ -484,7 +484,7 @@ export interface BoardPost {
   votes: number; i_voted: boolean; mine: boolean; pinned: boolean; comments: number;
 }
 export interface BoardComment {
-  id: string; parent: string | null; author: string; track: string | null; staff: boolean;
+  id: string; parent: string | null; depth: number; author: string; track: string | null; staff: boolean;
   profile_line: string; text: string; created_at: string; edited: boolean; mine: boolean;
 }
 /** A post's page; `closed` is true when the cohort has finished and its board is read-only. */

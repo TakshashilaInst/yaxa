@@ -236,17 +236,36 @@ def test_comment_and_reply(monkeypatch):
     assert other["id"] != reply["id"] and listing()["posts"][0]["comments"] == 3
 
 
-def test_third_level_comment_rejected(monkeypatch):
+def test_reply_at_any_depth(monkeypatch):
+    """Like Hacker News: any comment can be replied to; the thread comes back depth first, with each depth."""
     as_(monkeypatch, "asha")
     pid = post()["id"]
-    top = comment(pid)
-    reply = comment(pid, "Reply", parent=top["id"])
-    with pytest.raises(HTTPException) as e:
-        comment(pid, "Too deep", parent=reply["id"])
-    assert e.value.status_code == 400
+    a = comment(pid, "A")
+    b = comment(pid, "B")
+    a1 = comment(pid, "A1", parent=a["id"])
+    comment(pid, "A1a", parent=a1["id"])
+    comment(pid, "A2", parent=a["id"])
+    comment(pid, "B1", parent=b["id"])
+    t = thread(pid)
+    assert [(c["text"], c["depth"]) for c in t] == [("A", 0), ("A1", 1), ("A1a", 2), ("A2", 1), ("B", 0), ("B1", 1)]
     with pytest.raises(HTTPException) as e:
         comment(pid, "Orphan", parent="nope")
     assert e.value.status_code == 404
+
+
+def test_hiding_a_comment_hides_its_whole_branch(monkeypatch):
+    as_(monkeypatch, "asha")
+    pid = post()["id"]
+    a = comment(pid, "A")
+    a1 = comment(pid, "A1", parent=a["id"])
+    comment(pid, "A1a", parent=a1["id"])
+    comment(pid, "B")
+    as_(monkeypatch, "prof", staff=True)
+    asyncio.run(board.delete_comment(pid, a["id"], "GCPP45"))
+    as_(monkeypatch, "asha")
+    assert [c["text"] for c in thread(pid)] == ["B"]
+    with pytest.raises(HTTPException):
+        comment(pid, "Under a hidden one", parent=a1["id"])
 
 
 def test_comment_rate_limit(monkeypatch):

@@ -286,9 +286,10 @@ def test_learner_cannot_use_admin_routes(monkeypatch):
 
 
 # ---------------------------------------------------------------- Task 4: the pre-webinar brief
-from datetime import datetime  # noqa: E402
+from datetime import datetime, timedelta  # noqa: E402
 
-NOW = datetime(2026, 11, 26, 9, 0, tzinfo=schedule.IST)
+# today at 9 am IST: _cohort() puts a session on the real tomorrow, so the fixed clock must move with it
+NOW = datetime.now(schedule.IST).replace(hour=9, minute=0, second=0, microsecond=0)
 
 
 def _cohort(date: str = ""):
@@ -353,7 +354,7 @@ def test_stale_answer_version_not_counted():
 
 
 def test_brief_only_sessions_in_next_seven_days():
-    _cohort(date="2026-12-10")
+    _cohort(date=(NOW.date() + timedelta(days=30)).isoformat())  # well past the brief's window
     _approved()
     assert checks.brief_data("GCPP45", now=NOW) == []
 

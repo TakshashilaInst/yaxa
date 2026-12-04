@@ -127,9 +127,15 @@ def _profile_line(author_id: str, cache: dict | None = None) -> str:
 
 
 def _visible_comments(p: dict) -> list[dict]:
-    """Comments that count and show: not hidden, and not replies under a hidden comment."""
-    hidden = {c["id"] for c in p.get("comments", []) if c.get("hidden")}
-    return [c for c in p.get("comments", []) if not c.get("hidden") and c.get("parent") not in hidden]
+    """Comments that count and show: not hidden, and not anywhere under a hidden comment."""
+    hidden: set[str] = set()
+    out = []
+    for c in sorted(p.get("comments", []), key=lambda c: c["created_at"]):  # a parent is always older than its replies
+        if c.get("hidden") or c.get("parent") in hidden:
+            hidden.add(c["id"])
+        else:
+            out.append(c)
+    return out
 
 
 def week_digest(cohort: str, now: float | None = None) -> dict:
@@ -375,14 +381,20 @@ async def get_post(pid: str, cohort: str | None = None) -> dict:
     v = _open(cohort)
     p = _find(_load(v.require_cohort().code), pid)
     cache: dict = {}
-    vis = sorted(_visible_comments(p), key=lambda c: c["created_at"])
-    thread = []
-    for top in (c for c in vis if not c.get("parent")):
-        for c in [top] + [r for r in vis if r.get("parent") == top["id"]]:
-            thread.append({
-                "id": c["id"], "parent": c.get("parent"), "author": c["author"], "track": c.get("track"),
-                "staff": bool(c.get("staff")), "profile_line": _profile_line(c["author_id"], cache),
-                "text": c["text"], "created_at": c["created_at"], "edited": bool(c.get("edited_at")), "mine": c["author_id"] == v.uid})
+    vis = _visible_comments(p)  # oldest first
+    children: dict[str | None, list[dict]] = {}
+    for c in vis:
+        children.setdefault(c.get("parent"), []).append(c)
+    thread: list[dict] = []
+    # depth first, like Hacker News: each comment, then its replies (oldest first), then the next comment
+    stack = [(c, 0) for c in reversed(children.get(None, []))]
+    while stack:
+        c, depth = stack.pop()
+        thread.append({
+            "id": c["id"], "parent": c.get("parent"), "depth": depth, "author": c["author"], "track": c.get("track"),
+            "staff": bool(c.get("staff")), "profile_line": _profile_line(c["author_id"], cache),
+            "text": c["text"], "created_at": c["created_at"], "edited": bool(c.get("edited_at")), "mine": c["author_id"] == v.uid})
+        stack += [(r, depth + 1) for r in reversed(children.get(c["id"], []))]
     return {**_post_view(p, v, cache), "closed": bool(v.cohort and v.cohort.closed), "thread": thread}
 
 
@@ -397,10 +409,9 @@ async def add_comment(pid: str, body: NewComment, cohort: str | None = None) -> 
     def apply(rows):
         rows = rows or []
         p = _find(rows, pid)
-        if body.parent is not None:
-            parent = _find_comment(p, body.parent)
-            if parent.get("parent"):
-                raise HTTPException(400, "You can reply to a comment, but not to a reply")
+        # any comment can be replied to, at any depth, unless it (or one above it) was hidden
+        if body.parent is not None and body.parent not in {c["id"] for c in _visible_comments(p)}:
+            raise HTTPException(404, "No such comment")
         c = {"id": community.new_id(), "parent": body.parent, "author_id": v.uid, "author": v.name,
              "track": v.track, "staff": v.staff, "text": text, "created_at": community.now_iso(),
              "edited_at": None, "hidden": False}

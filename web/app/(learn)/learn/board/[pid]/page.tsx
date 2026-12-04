@@ -42,58 +42,74 @@ function Composer({ label, placeholder, onSend, onCancel, initial = "" }: {
   );
 }
 
-function Comment({ c, replies, pid, cohort, staff, closed, names, now, onChange, onError, onReplyTo }: {
-  c: BoardComment; replies?: BoardComment[]; pid: string; cohort?: string; staff: boolean; closed: boolean;
+/** Every comment's replies, oldest first, keyed by the comment's id ("" for top-level comments). */
+type Kids = Record<string, BoardComment[]>;
+const countUnder = (id: string, kids: Kids): number =>
+  (kids[id] ?? []).reduce((n, r) => n + 1 + countUnder(r.id, kids), 0);
+
+/** Deeper than this, replies stop moving right, so a long exchange stays readable on a phone. */
+const MAX_INDENT = 6;
+
+/** One comment and, under it, its replies at any depth, like Hacker News. [–] folds a comment and everything under it. */
+function Comment({ c, kids, depth, pid, cohort, staff, closed, names, now, onChange, onError }: {
+  c: BoardComment; kids: Kids; depth: number; pid: string; cohort?: string; staff: boolean; closed: boolean;
   names: Record<string, string>; now: number; onChange: () => void; onError: (e: string) => void;
-  onReplyTo?: (author: string) => void;  // set on a reply: replying to it adds to the same thread (two levels only)
 }) {
   const [mode, setMode] = useState<"" | "edit" | "reply">("");
-  const [prefix, setPrefix] = useState("");
+  const [folded, setFolded] = useState(false);
+  const replies = kids[c.id] ?? [];
   // a closed cohort's board is read-only: no replies or author edits; staff can still hide
   const fresh = !closed && now - new Date(c.created_at).getTime() < BOARD_EDIT_MS;
   const run = (p: Promise<unknown>) => p.then(() => { setMode(""); onChange(); }).catch((e) => { onError(errText(e)); throw e; });
+  const under = folded ? countUnder(c.id, kids) : 0;
   return (
-    <li className="yx-board-comment">
+    <li id={`c-${c.id}`} className={`yx-board-comment${folded ? " is-folded" : ""}`}>
       <div className="yx-board-meta">
         <Byline author={c.author} staff={c.staff} track={c.track} profileLine={c.profile_line} names={names} />
         {" · "}{age(c.created_at, now)}{c.edited ? " · edited" : ""}
+        {c.parent && <>{" · "}<a href={`#c-${c.parent}`}>parent</a></>}
+        {" "}
+        <button type="button" className="yx-linklike yx-board-fold" aria-expanded={!folded}
+          aria-label={folded ? "Show this comment and its replies" : "Fold this comment and its replies"}
+          onClick={() => setFolded((f) => !f)}>
+          {folded ? `[+${under ? ` ${under}` : ""}]` : "[–]"}
+        </button>
       </div>
-      {mode === "edit" ? (
-        <Composer label="Save" placeholder="Edit your comment" initial={c.text} onCancel={() => setMode("")}
-          onSend={(t) => run(yaxa.boardEditComment(pid, c.id, t, cohort))} />
-      ) : (
-        <div className="yx-disc-text"><LinkedText text={c.text} /></div>
-      )}
-      {mode === "" && (
-        <div className="yx-board-actions yx-board-small">
-          {!closed && (
-            <button type="button" className="yx-linklike"
-              onClick={() => (c.parent ? onReplyTo?.(c.author) : (setPrefix(""), setMode("reply")))}>Reply</button>
+      {!folded && (
+        <>
+          {mode === "edit" ? (
+            <Composer label="Save" placeholder="Edit your comment" initial={c.text} onCancel={() => setMode("")}
+              onSend={(t) => run(yaxa.boardEditComment(pid, c.id, t, cohort))} />
+          ) : (
+            <div className="yx-disc-text"><LinkedText text={c.text} /></div>
           )}
-          {c.mine && fresh && <button type="button" className="yx-linklike yx-muted" onClick={() => setMode("edit")}>Edit</button>}
-          {c.mine && fresh && (
-            <button type="button" className="yx-linklike yx-muted"
-              onClick={() => { if (confirm("Delete this comment?")) run(yaxa.boardDeleteComment(pid, c.id, cohort)).catch(() => {}); }}>Delete</button>
+          {mode === "" && (
+            <div className="yx-board-actions yx-board-small">
+              {!closed && <button type="button" className="yx-linklike" onClick={() => setMode("reply")}>Reply</button>}
+              {c.mine && fresh && <button type="button" className="yx-linklike yx-muted" onClick={() => setMode("edit")}>Edit</button>}
+              {c.mine && fresh && (
+                <button type="button" className="yx-linklike yx-muted"
+                  onClick={() => { if (confirm("Delete this comment?")) run(yaxa.boardDeleteComment(pid, c.id, cohort)).catch(() => {}); }}>Delete</button>
+              )}
+              {staff && !(c.mine && fresh) && (
+                <button type="button" className="yx-linklike yx-muted"
+                  onClick={() => { if (confirm("Hide this comment and its replies from the cohort?")) run(yaxa.boardDeleteComment(pid, c.id, cohort)).catch(() => {}); }}>Hide</button>
+              )}
+            </div>
           )}
-          {staff && !(c.mine && fresh) && (
-            <button type="button" className="yx-linklike yx-muted"
-              onClick={() => { if (confirm("Hide this comment from the cohort?")) run(yaxa.boardDeleteComment(pid, c.id, cohort)).catch(() => {}); }}>Hide</button>
-          )}
-        </div>
-      )}
-      {(!!replies?.length || mode === "reply") && (
-        <ul className="yx-board-replies">
-          {replies?.map((r) => (
-            <Comment key={r.id} c={r} pid={pid} cohort={cohort} staff={staff} closed={closed} names={names} now={now} onChange={onChange} onError={onError}
-              onReplyTo={(who) => { setPrefix(`@${who.split(" ")[0]} `); setMode("reply"); }} />
-          ))}
           {mode === "reply" && (
-            <li>
-              <Composer key={prefix} label="Reply" placeholder={`Reply to ${c.author}`} initial={prefix} onCancel={() => setMode("")}
-                onSend={(t) => run(yaxa.boardComment(pid, t, c.id, cohort))} />
-            </li>
+            <Composer label="Reply" placeholder={`Reply to ${c.author}`} onCancel={() => setMode("")}
+              onSend={(t) => run(yaxa.boardComment(pid, t, c.id, cohort))} />
           )}
-        </ul>
+          {!!replies.length && (
+            <ul className={`yx-board-replies${depth + 1 >= MAX_INDENT ? " is-flat" : ""}`}>
+              {replies.map((r) => (
+                <Comment key={r.id} c={r} kids={kids} depth={depth + 1} pid={pid} cohort={cohort} staff={staff} closed={closed}
+                  names={names} now={now} onChange={onChange} onError={onError} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </li>
   );
@@ -181,8 +197,10 @@ function PostPage() {
   // a closed cohort's board is read-only: no voting, commenting or author edits; staff can still hide and pin
   const fresh = !post.closed && now - new Date(post.created_at).getTime() < BOARD_EDIT_MS;
   const canDelete = !post.closed && post.mine && (fresh || post.comments === 0);
-  const tops = post.thread.filter((c) => !c.parent);
-  const repliesTo = (id: string) => post.thread.filter((c) => c.parent === id);
+  // the thread arrives depth first; group it by parent to draw the tree
+  const kids: Kids = {};
+  for (const c of post.thread) (kids[c.parent ?? ""] ??= []).push(c);
+  const tops = kids[""] ?? [];
 
   return (
     <div className="yx">
@@ -255,7 +273,7 @@ function PostPage() {
           {!!tops.length && (
             <ul className="yx-board-comments">
               {tops.map((c) => (
-                <Comment key={c.id} c={c} replies={repliesTo(c.id)} pid={post.id} cohort={cohort} staff={staff} closed={post.closed} names={names}
+                <Comment key={c.id} c={c} kids={kids} depth={0} pid={post.id} cohort={cohort} staff={staff} closed={post.closed} names={names}
                   now={now} onChange={load} onError={setError} />
               ))}
             </ul>
